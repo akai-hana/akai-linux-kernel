@@ -23,12 +23,13 @@ remaining rebuildable on another machine from this repository alone.
 | `config-7.2.15-eudaimonia-01` | known-good fallback, kernel `#8`, boot-tested | `-eudaimonia-01` | 2328 / 189 | Rebuilt from the known-good config with bridge support for Docker/netavark. BTF, Bluetooth and HDMI audio enabled. |
 | `config-7.2.15-eudaimonia-02` | historical, do not use as-is | stored `-eudaimonia-01` | 2261 / 184 | Historical `#4`. Booted, but X failed because the boot entry was named `-02` while modules were installed for `-01`. The build script now derives the local version from the config filename. |
 | `config-7.2.15-eudaimonia-03` | historical, do not use | `-eudaimonia-03` | 2117 / 165 | Historical lean `#7`. Panicked with `Attempted to kill init!`; cause not isolated. |
-| `config-7.2.15-eudaimonia-04` | previous default, ZFSBootMenu default, kernel `#9`, boot-tested | `-eudaimonia-04` | 2252 / 170 | Conservative trim based on `-02`: bridge enabled; Bluetooth and HDMI audio disabled. ZFS/SPL and `legion-laptop` rebuilt. |
-| `config-7.2.15-eudaimonia-05` | current build default, installed, not yet boot-tested | `-eudaimonia-05` | 2038 / 163 | Leaner AMD-only profile: no Intel CPU support, NUMA, hibernation, HSA/P2P, ATA/SATA, legacy USB HCI, inactive LSMs, or zswap. Keeps AMD IOMMU/pstate, RAPL, KVM/VFIO/vhost, BBR3, and the same GPU/audio/Wi-Fi/Ethernet drivers. Adds the amd-pstate EPP boost patch and enables the Terminus 16x32 console font for the 2560x1600 panel. |
+| `config-7.2.15-eudaimonia-04` | previous default, kernel `#9`, boot-tested fallback | `-eudaimonia-04` | 2252 / 170 | Conservative trim based on `-02`: bridge enabled; Bluetooth and HDMI audio disabled. ZFS/SPL and `legion-laptop` rebuilt. |
+| `config-7.2.15-eudaimonia-05` | previous build default, installed, not yet boot-tested | `-eudaimonia-05` | 2038 / 163 | Leaner AMD-only profile: no Intel CPU support, NUMA, hibernation, HSA/P2P, ATA/SATA, legacy USB HCI, inactive LSMs, or zswap. Keeps AMD IOMMU/pstate, RAPL, KVM/VFIO/vhost, BBR3, and the same GPU/audio/Wi-Fi/Ethernet drivers. Adds the amd-pstate EPP boost patch and enables the Terminus 16x32 console font for the 2560x1600 panel. |
+| `config-7.2.15-eudaimonia-06` | current build default and ZFSBootMenu default, installed, statically verified, not yet boot-tested | `-eudaimonia-06` | 1887 / 160 | Lean follow-up to `-05`: BBR3 built in and default, original BBR disabled, `fq` default, TEO idle, exFAT/NLS UTF-8, `BINFMT_MISC=y`, USB serial generic, minimal initramfs. Keeps eBPF/BTF, ZFS, KVM/VFIO/vhost, and the same GPU/audio/Wi-Fi/Ethernet drivers. |
 
-The current `-01`, `-04`, and `-05` builds were compiled with **clang/LLD
-22.1.8** (`CONFIG_CC_IS_CLANG=y`). The build script therefore defaults to
-`LLVM=1`.
+The current `-01`, `-04`, `-05`, and `-06` builds were compiled with
+**clang/LLD 22.1.8** (`CONFIG_CC_IS_CLANG=y`). The build script therefore
+defaults to `LLVM=1`.
 
 ## Repository layout
 
@@ -40,7 +41,7 @@ The current `-01`, `-04`, and `-05` builds were compiled with **clang/LLD
 │   └── eudaimonia.md        checklist for adding this repo to the meta-repo
 └── 7.2.15/
     ├── build.conf           versions, refs, default config
-    ├── configs/             the five config variants
+    ├── configs/             the six config variants
     ├── patches/
     │   ├── 0001-linux-tkg-and-local.patch
     │   ├── 0002-amd-pstate-epp-boost.patch
@@ -68,7 +69,7 @@ toolchain, kernel build dependencies, `ckms` with the ZFS 2.4.4 source for a
 ZFS-root machine, and network access for the kernel and LenovoLegionLinux
 clones.
 
-Build and install the default (`-05`) configuration:
+Build and install the default (`-06`) configuration:
 
 ```sh
 git clone git@github.com:akai-hana/akai-linux-kernel.git
@@ -97,7 +98,7 @@ sudo ./build.sh --skip-install
 Verify an installed release:
 
 ```sh
-./verify.sh --krel 7.2.15-eudaimonia-05
+./verify.sh --krel 7.2.15-eudaimonia-06
 ```
 
 Run `./build.sh --help` for every option.
@@ -122,31 +123,29 @@ manual, reversible step.
 
 ## Testing and rollback
 
-The ZFSBootMenu property still points at the boot-tested `-04` kernel and uses
-a trailing `$`:
+The ZFSBootMenu property points at `-06` and uses a trailing `$`:
 
 ```sh
 zfs get org.zfsbootmenu:kernel rpool/ROOT/chimera
-# vmlinuz-7.2.15-eudaimonia-04$
+# vmlinuz-7.2.15-eudaimonia-06$
 ```
 
-`-05` is installed under `/boot` but has not been boot-tested yet. Boot its
-entry explicitly from ZFSBootMenu, or set the property manually when ready:
+`-06` is installed and statically verified but has not been boot-tested yet.
+If it fails, boot the boot-tested `-04` fallback or `-05`, then restore:
 
 ```sh
+sudo zfs set org.zfsbootmenu:kernel='vmlinuz-7.2.15-eudaimonia-04$' rpool/ROOT/chimera
 sudo zfs set org.zfsbootmenu:kernel='vmlinuz-7.2.15-eudaimonia-05$' rpool/ROOT/chimera
 ```
 
-The boot-tested `-04` kernel remains the safe default until `-05` boots.
-
-If it fails, boot the `-01` entry from ZFSBootMenu and restore:
+If it still fails, boot the `-01` entry from ZFSBootMenu and restore:
 
 ```sh
 sudo zfs set org.zfsbootmenu:kernel='vmlinuz-7.2.15-eudaimonia-01$' rpool/ROOT/chimera
 ```
 
 The historical `-03` (`#7`) panicked with `Attempted to kill init!`; the cause
-is still unknown. pstore is enabled in `-04` and `-05`, so check
+is still unknown. pstore is enabled in `-04`, `-05`, and `-06`, so check
 `/sys/fs/pstore` after a failed boot.
 
 ## Notes
@@ -165,9 +164,15 @@ is still unknown. pstore is enabled in `-04` and `-05`, so check
   `INTEL_IDLE`, Intel IOMMU) but keeps `INTEL_RAPL` because it drives AMD RAPL.
   AMD mitigations and `KEXEC`/`KEXEC_FILE` remain; only Intel-specific
   mitigations and `KEXEC_JUMP` are gone.
-- Enable the EPP boost at runtime with
-  `echo 1 > /sys/module/amd_pstate/parameters/epp_boost`. It has little effect
-  while the boot command line forces EPP `performance`.
+- `-06` disables `CONFIG_TCP_CONG_BBR` because the BBR3 patch and the original
+  BBR driver both define the `tcp_bbr_check_kfunc_ids` BTF ID set. With both
+  built into `vmlinux`, `resolve_btfids` fails on the duplicate set. BBR3 is
+  built in and remains the default.
+- The `-06` boot command line enables the EPP boost
+  (`amd_pstate.epp_boost=1`) and sets EPP to `balance_performance` while
+  keeping the performance governor. At runtime the module parameter defaults
+  off; enable it manually with
+  `echo 1 > /sys/module/amd_pstate/parameters/epp_boost`.
 
 ## License and credits
 

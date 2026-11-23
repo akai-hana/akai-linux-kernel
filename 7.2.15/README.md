@@ -12,8 +12,9 @@ Toolchain: clang/LLD 22.1.8, `LLVM=1`, `CONFIG_CC_IS_CLANG=y`.
 | `configs/config-7.2.15-eudaimonia-01` | `-eudaimonia-01` | 216,065 B | 2328 / 189 | Known-good fallback; kernel `#8`; rebuilt from the known-good config with `CONFIG_BRIDGE=y` and `CONFIG_BRIDGE_NETFILTER=y` for Docker/netavark. BTF, Bluetooth and HDMI audio enabled. Boot-tested. |
 | `configs/config-7.2.15-eudaimonia-02` | stored `-eudaimonia-01` | 213,069 B | 2261 / 184 | Historical `#4`; booted but X failed because the module tree did not match. Do not build as-is. |
 | `configs/config-7.2.15-eudaimonia-03` | `-eudaimonia-03` | 206,843 B | 2117 / 165 | Historical lean `#7`; panicked with `Attempted to kill init!`. Do not use. |
-| `configs/config-7.2.15-eudaimonia-04` | `-eudaimonia-04` | 212,222 B | 2252 / 170 | Previous default and current ZFSBootMenu default; conservative lean `#9` based on the `-02` config. Bridge enabled; Bluetooth and HDMI audio disabled. Boot-tested. |
-| `configs/config-7.2.15-eudaimonia-05` | `-eudaimonia-05` | 187,572 B | 2038 / 163 | Current build default; leaner AMD-only profile based on `-04`. Installed and statically verified, not yet boot-tested. Adds the amd-pstate EPP boost patch and the Terminus 16x32 console font. |
+| `configs/config-7.2.15-eudaimonia-04` | `-eudaimonia-04` | 212,222 B | 2252 / 170 | Previous default; conservative lean `#9` based on the `-02` config. Bridge enabled; Bluetooth and HDMI audio disabled. Boot-tested fallback. |
+| `configs/config-7.2.15-eudaimonia-05` | `-eudaimonia-05` | 187,572 B | 2038 / 163 | Previous build default; leaner AMD-only profile based on `-04`. Installed and statically verified, not yet boot-tested. Adds the amd-pstate EPP boost patch and the Terminus 16x32 console font. |
+| `configs/config-7.2.15-eudaimonia-06` | `-eudaimonia-06` | 180,462 B | 1887 / 160 | Current build default and ZFSBootMenu default; lean follow-up to `-05`. BBR3 built in and default, `fq` default, TEO idle, exFAT/NLS UTF-8, `BINFMT_MISC=y`, USB serial generic, minimal initramfs. Installed and statically verified (115 checks); not yet boot-tested. |
 
 ### The `-02` local-version bug
 
@@ -87,9 +88,44 @@ builds in the Terminus 16x32 font (`CONFIG_FONT_TER16x32=y`), which fbcon
 selects automatically at that resolution. On a lower-resolution display,
 force it with `fbcon=font:TER16x32` on the kernel command line.
 
+### The lean `-06` profile
+
+`-06` starts from `-05` and keeps the gaming, container, ZFS, and eBPF/BTF
+paths. It makes BBR3 the built-in default and removes another layer of unused
+infrastructure:
+
+- BBR3 is built in and selected by default (`CONFIG_TCP_CONG_BBR3=y`,
+  `CONFIG_DEFAULT_BBR3=y`, `CONFIG_DEFAULT_TCP_CONG="bbr3"`), with `fq` as the
+  default qdisc. The original `CONFIG_TCP_CONG_BBR` is disabled: both drivers
+  define the `tcp_bbr_check_kfunc_ids` BTF ID set, and building both into
+  `vmlinux` makes `resolve_btfids` fail on the duplicate set.
+- TEO is the only CPU idle governor; menu and ladder are gone. Only the
+  performance and schedutil CPU frequency governors remain, and the
+  power_allocator thermal governor is disabled.
+- Audit, watchdog, lockup detector, hung-task detection, guest hypervisor
+  support, 8250 serial, configfs, cuse, autofs, ISO9660/UDF, quota,
+  cgroup RDMA/DMEM/HUGETLB/MISC/PERF, module force load/debugfs, randomized
+  kstack offsets, page-allocator shuffling, the BIOS corruption check, boot
+  printk delay, printk indexing, and the RCU double-check timer are disabled.
+- Unused ACPI/input pieces (`ACPI_TAD`, `INPUT_PCSPKR`, `SERIO_RAW`), AMD ISP,
+  VFIO debugfs, SCSI low-level/virtio, guest virtio block/PCI/fs/console, and
+  USB4 configfs are removed.
+- `CONFIG_BINFMT_MISC=y` is restored for dinit's `early-binfmt` service;
+  `CONFIG_MD=y` and `CONFIG_BLK_DEV_DM=m` are retained.
+- exFAT is available for USB partitions (`CONFIG_EXFAT_FS=m`) with UTF-8
+  (`CONFIG_NLS_UTF8=m`); `VFAT_FS=m` and `FAT_FS=m` remain. `USB_SERIAL=m`
+  keeps `USB_SERIAL_GENERIC=y` built into the module.
+- The initramfs uses `MODULES=list` with only `spl` and `zfs` listed. The
+  resulting image is still about 12 MiB because ZFS userland dominates it;
+  initramfs hooks also pull in `dm-mod` and `psmouse`.
+
+The `-06` ZFSBootMenu command line sets `amd_pstate.epp_boost=1` and
+`cpufreq.energy_performance_preference=balance_performance` while keeping the
+`performance` scaling governor.
+
 ### Docker bridge and audio
 
-`-01`, `-04`, and `-05` set `CONFIG_BRIDGE=y`, `CONFIG_BRIDGE_NETFILTER=y`,
+`-01`, `-04`, `-05`, and `-06` set `CONFIG_BRIDGE=y`, `CONFIG_BRIDGE_NETFILTER=y`,
 `CONFIG_STP=y`, and `CONFIG_LLC=y`; `CONFIG_VETH=m` remains. This fixes the
 netavark `Not supported (os error 95)` error.
 
@@ -111,7 +147,7 @@ From the repository root:
 sudo ./build.sh
 ```
 
-This uses `configs/config-7.2.15-eudaimonia-05` by default. Other examples:
+This uses `configs/config-7.2.15-eudaimonia-06` by default. Other examples:
 
 ```sh
 sudo ./build.sh --config 7.2.15/configs/config-7.2.15-eudaimonia-01
@@ -153,19 +189,19 @@ The script then looks for the signed build output under
 `/var/lib/ckms/zfs/2.4.4/<release>/` and installs it as
 `/lib/modules/<release>/extra/zfs.ko.zst` and `spl.ko.zst`.
 
-The `-05` module tree contains 167 module files (including ZFS, SPL, and
+The `-06` module tree contains 166 module files (including ZFS, SPL, and
 legion-laptop) and is 16 MiB on disk. ZFS/SPL and legion-laptop all report:
 
 ```
-vermagic: 7.2.15-eudaimonia-05 SMP preempt mod_unload
+vermagic: 7.2.15-eudaimonia-06 SMP preempt mod_unload
 ```
 
-ZFS/SPL are signed by the local build key. The current key ID reported by
-`modinfo -F sig_key zfs` is
+ZFS/SPL and legion-laptop are signed by the local build key. The current key
+ID reported by `modinfo -F sig_key zfs` is
 `07:2A:1A:97:E6:F2:3C:72:B2:AA:AC:FC:E3:90:21:44:90:20:BB:39`. The key is not
 part of this repository, and a fresh build can generate a different key. The
-installed `legion-laptop.ko` is currently unsigned, which is harmless because
-`MODULE_SIG_FORCE` is off; the verifier reports it as a warning.
+build script signs `legion-laptop.ko` after installation; the verifier now
+reports no unsigned-module warning.
 
 `legion-laptop` comes from
 `https://github.com/johnfanv2/LenovoLegionLinux.git` at
@@ -177,7 +213,7 @@ clones the repo by default or accepts `--legion-source`.
 ## Verify
 
 ```sh
-./verify.sh --krel 7.2.15-eudaimonia-05
+./verify.sh --krel 7.2.15-eudaimonia-06
 ```
 
 It checks the four `/boot` artifacts, the config's local version and key
@@ -185,24 +221,25 @@ options, the module tree and `modules.dep`, ZFS/SPL/legion-laptop vermagic and
 signatures, and the initramfs contents (`zfs.ko`, `spl.ko`,
 `scripts/local-top/zfs`, `conf/conf.d/zfs`, `zfs`, `zpool`, `mount.zfs`).
 
-The `-05` initramfs is 12,276,479 bytes; the image is 12,529,664 bytes.
+The `-06` initramfs is 11,999,350 bytes; `vmlinuz` is 11,063,296 bytes.
+The verifier currently reports `115 passed, 0 failed, 0 warnings`.
 
 ## Boot testing
 
-The current ZFSBootMenu default is still the boot-tested `-04`:
+The current ZFSBootMenu default is `-06`:
 
 ```
-org.zfsbootmenu:kernel = vmlinuz-7.2.15-eudaimonia-04$
+org.zfsbootmenu:kernel = vmlinuz-7.2.15-eudaimonia-06$
 ```
 
-`-05` is installed under `/boot` but has not been boot-tested. Select its
-entry explicitly from ZFSBootMenu, or switch the property manually:
+`-06` is installed and statically verified but has not been boot-tested.
+Select its entry from ZFSBootMenu. If it panics or X fails, boot the
+boot-tested `-04` fallback or `-05`, then switch the property back:
 
 ```sh
+sudo zfs set org.zfsbootmenu:kernel='vmlinuz-7.2.15-eudaimonia-04$' rpool/ROOT/chimera
 sudo zfs set org.zfsbootmenu:kernel='vmlinuz-7.2.15-eudaimonia-05$' rpool/ROOT/chimera
 ```
-
-The lean `-04` kernel remains the safe default until `-05` boots.
 
 Roll back to `-01` from ZFSBootMenu if the kernel panics or X fails:
 
@@ -211,7 +248,7 @@ sudo zfs set org.zfsbootmenu:kernel='vmlinuz-7.2.15-eudaimonia-01$' rpool/ROOT/c
 ```
 
 The historical `-03` (`#7`) panicked with `Attempted to kill init!`; the cause
-is unknown. pstore is enabled in `-04` and `-05`, so inspect
+is unknown. pstore is enabled in `-04`, `-05`, and `-06`, so inspect
 `/sys/fs/pstore` after a failed boot.
 
 Do not copy the machine's ZFS host ID or `root=zfs:...` command line into other
@@ -219,16 +256,18 @@ machines. On dinit systems, use `dinitctl`; `systemctl` is not available.
 
 ## amd-pstate EPP boost
 
-`-05` includes `patches/0002-amd-pstate-epp-boost.patch`. The feature is
-opt-in and defaults off:
+`-05` and `-06` include `patches/0002-amd-pstate-epp-boost.patch`. The feature
+is opt-in and defaults off:
 
 ```sh
 echo 1 > /sys/module/amd_pstate/parameters/epp_boost
 ```
 
-It only acts in active mode on MSR/CPPC systems. The boot command line forces
-EPP `performance`, so the boost has little effect until EPP is lowered to
-`balance_performance` or dynamic EPP is enabled.
+It only acts in active mode on MSR/CPPC systems. The `-06` ZFSBootMenu command
+line enables it with `amd_pstate.epp_boost=1` and lowers EPP to
+`balance_performance` while keeping the performance governor. `-05` still
+forces EPP `performance`, so the boost has little effect there until EPP is
+lowered or dynamic EPP is enabled.
 
 ## linux-tkg reference files
 

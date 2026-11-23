@@ -148,7 +148,12 @@ for cmd in make bc bison flex perl cpio zstd openssl rsync git depmod install; d
 done
 
 SED_TMPDIR=""
-cleanup() { [[ -n "$SED_TMPDIR" ]] && rm -rf -- "$SED_TMPDIR"; }
+cleanup() {
+    if [[ -n "$SED_TMPDIR" ]]; then
+        rm -rf -- "$SED_TMPDIR"
+    fi
+    return 0
+}
 trap cleanup EXIT
 
 ensure_gnu_sed() {
@@ -251,6 +256,9 @@ fi
 "$SOURCE_DIR/scripts/config" --file "$SOURCE_DIR/.config" --set-str LOCALVERSION "$LOCALVERSION"
 make -C "$SOURCE_DIR" "${MAKE_ARGS[@]}" olddefconfig
 
+# kernelrelease reuses this cached file when the localversion changes.
+rm -f "$SOURCE_DIR/include/config/kernel.release"
+
 if grep -q '^CONFIG_DEBUG_INFO_BTF=y' "$SOURCE_DIR/.config"; then
     need_cmd pahole
 fi
@@ -352,6 +360,13 @@ if [[ $SKIP_LEGION -eq 0 ]]; then
     log "building legion-laptop for $KREL"
     make -C "$LEGION_SRC/kernel_module" "${MAKE_ARGS[@]}" KERNELVERSION="$KREL" -j"$JOBS"
     install -D -m 644 "$LEGION_SRC/kernel_module/legion-laptop.ko" "$MODDIR/extra/legion-laptop.ko"
+    if [[ -x "$SOURCE_DIR/scripts/sign-file" && -f "$SOURCE_DIR/certs/signing_key.pem" && -f "$SOURCE_DIR/certs/signing_key.x509" ]]; then
+        log "signing legion-laptop"
+        "$SOURCE_DIR/scripts/sign-file" sha512 \
+            "$SOURCE_DIR/certs/signing_key.pem" \
+            "$SOURCE_DIR/certs/signing_key.x509" \
+            "$MODDIR/extra/legion-laptop.ko"
+    fi
     depmod -a "$KREL"
 fi
 

@@ -132,7 +132,7 @@ if [[ -f "$CONFIG" ]]; then
     config_is CONFIG_PSTORE y
     config_not CONFIG_MODULE_SIG_FORCE
 
-    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* ]]; then
+    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* ]]; then
         config_is CONFIG_BRIDGE y
         config_is CONFIG_BRIDGE_NETFILTER y
         config_is CONFIG_VETH m
@@ -171,7 +171,88 @@ if [[ -f "$CONFIG" ]]; then
         config_is CONFIG_FONT_TER16x32 y
     fi
 
-    if [[ "$KREL" != *-eudaimonia-01* && "$KREL" != *-eudaimonia-03* && "$KREL" != *-eudaimonia-04* && "$KREL" != *-eudaimonia-05* ]]; then
+    if [[ "$KREL" == *-eudaimonia-06* ]]; then
+        config_is CONFIG_TCP_CONG_BBR3 y
+        config_not CONFIG_TCP_CONG_BBR
+        config_is CONFIG_DEFAULT_BBR3 y
+        config_is CONFIG_DEFAULT_TCP_CONG '"bbr3"'
+        config_is CONFIG_DEFAULT_FQ y
+        config_is CONFIG_DEFAULT_NET_SCH '"fq"'
+        config_is CONFIG_NET_SCH_FQ y
+        config_is CONFIG_CPU_IDLE_GOV_TEO y
+        config_not CONFIG_CPU_IDLE_GOV_MENU
+        config_not CONFIG_CPU_IDLE_GOV_LADDER
+        config_is CONFIG_CPU_FREQ_GOV_PERFORMANCE y
+        config_is CONFIG_CPU_FREQ_GOV_SCHEDUTIL y
+        config_not CONFIG_CPU_FREQ_GOV_ONDEMAND
+        config_not CONFIG_THERMAL_GOV_POWER_ALLOCATOR
+        config_is CONFIG_FTRACE y
+        config_is CONFIG_FUNCTION_TRACER y
+        config_is CONFIG_KPROBE_EVENTS y
+        config_is CONFIG_UPROBE_EVENTS y
+        config_is CONFIG_BPF_EVENTS y
+        config_is CONFIG_DEBUG_INFO_BTF y
+        config_not CONFIG_AUDIT
+        config_not CONFIG_WATCHDOG
+        config_not CONFIG_LOCKUP_DETECTOR
+        config_not CONFIG_DETECT_HUNG_TASK
+        config_not CONFIG_HYPERVISOR_GUEST
+        config_not CONFIG_KVM_GUEST
+        config_not CONFIG_KVM_XEN
+        config_not CONFIG_SERIAL_8250
+        config_not CONFIG_CONFIGFS_FS
+        config_not CONFIG_CUSE
+        config_not CONFIG_AUTOFS_FS
+        config_not CONFIG_ISO9660_FS
+        config_not CONFIG_UDF_FS
+        config_not CONFIG_QUOTA
+        config_not CONFIG_TMPFS_QUOTA
+        config_not CONFIG_CGROUP_RDMA
+        config_not CONFIG_CGROUP_DMEM
+        config_not CONFIG_CGROUP_HUGETLB
+        config_not CONFIG_CGROUP_MISC
+        config_not CONFIG_CGROUP_PERF
+        config_not CONFIG_MODULE_FORCE_LOAD
+        config_not CONFIG_MODULE_FORCE_UNLOAD
+        config_not CONFIG_MODULE_DEBUGFS
+        config_not CONFIG_RANDOMIZE_KSTACK_OFFSET
+        config_not CONFIG_SHUFFLE_PAGE_ALLOCATOR
+        config_not CONFIG_X86_CHECK_BIOS_CORRUPTION
+        config_not CONFIG_BOOT_PRINTK_DELAY
+        config_not CONFIG_PRINTK_INDEX
+        config_not CONFIG_RCU_DOUBLE_CHECK_CB_TIME
+        config_not CONFIG_ACPI_TAD
+        config_not CONFIG_INPUT_PCSPKR
+        config_not CONFIG_SERIO_RAW
+        config_not CONFIG_DRM_AMD_ISP
+        config_not CONFIG_VFIO_DEBUGFS
+        config_not CONFIG_SCSI_LOWLEVEL
+        config_not CONFIG_SCSI_VIRTIO
+        config_not CONFIG_VIRTIO_BLK
+        config_not CONFIG_VIRTIO_PCI
+        config_not CONFIG_VIRTIO_FS
+        config_not CONFIG_VIRTIO_CONSOLE
+        config_not CONFIG_USB4_CONFIGFS
+        config_is CONFIG_BINFMT_MISC y
+        config_is CONFIG_MD y
+        config_is CONFIG_BLK_DEV_DM m
+        config_is CONFIG_BLK_DEV_SD y
+        config_is CONFIG_EXT4_FS y
+        config_is CONFIG_BTRFS_FS m
+        config_is CONFIG_EXFAT_FS m
+        config_is CONFIG_NLS_UTF8 m
+        config_is CONFIG_VFAT_FS m
+        config_is CONFIG_FAT_FS m
+        config_is CONFIG_USB_SERIAL m
+        config_is CONFIG_USB_SERIAL_GENERIC y
+        config_is CONFIG_VHOST_VSOCK m
+        config_is CONFIG_VSOCKETS m
+        config_is CONFIG_USB4 m
+        config_is CONFIG_TYPEC m
+        config_is CONFIG_UCSI_ACPI m
+    fi
+
+    if [[ "$KREL" != *-eudaimonia-01* && "$KREL" != *-eudaimonia-03* && "$KREL" != *-eudaimonia-04* && "$KREL" != *-eudaimonia-05* && "$KREL" != *-eudaimonia-06* ]]; then
         note "profile-specific checks skipped for $KREL"
     fi
 fi
@@ -187,7 +268,7 @@ if [[ -d "$MODDIR" ]]; then
         bad "missing $MODDIR/modules.dep"
     fi
 
-    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* ]]; then
+    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* ]]; then
         if grep -qE '(^|/)bridge\.ko$' "$MODDIR/modules.builtin"; then
             pass "bridge is built in"
         else
