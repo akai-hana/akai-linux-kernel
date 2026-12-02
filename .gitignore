@@ -14,3 +14,4 @@ initrd*
 System.map*
 Module.symvers
 modules.order
+.*
