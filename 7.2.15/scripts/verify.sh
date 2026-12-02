@@ -132,7 +132,7 @@ if [[ -f "$CONFIG" ]]; then
     config_is CONFIG_PSTORE y
     config_not CONFIG_MODULE_SIG_FORCE
 
-    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* ]]; then
+    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* ]]; then
         config_is CONFIG_BRIDGE y
         config_is CONFIG_BRIDGE_NETFILTER y
         config_is CONFIG_VETH m
@@ -171,7 +171,7 @@ if [[ -f "$CONFIG" ]]; then
         config_is CONFIG_FONT_TER16x32 y
     fi
 
-    if [[ "$KREL" == *-eudaimonia-06* ]]; then
+    if [[ "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* ]]; then
         config_is CONFIG_TCP_CONG_BBR3 y
         config_not CONFIG_TCP_CONG_BBR
         config_is CONFIG_DEFAULT_BBR3 y
@@ -252,7 +252,109 @@ if [[ -f "$CONFIG" ]]; then
         config_is CONFIG_UCSI_ACPI m
     fi
 
-    if [[ "$KREL" != *-eudaimonia-01* && "$KREL" != *-eudaimonia-03* && "$KREL" != *-eudaimonia-04* && "$KREL" != *-eudaimonia-05* && "$KREL" != *-eudaimonia-06* ]]; then
+    if [[ "$KREL" == *-eudaimonia-09* ]]; then
+        # Touchpad and HID input path.
+        config_is CONFIG_I2C_DESIGNWARE_PLATFORM y
+        config_is CONFIG_I2C_HID m
+        config_is CONFIG_I2C_HID_ACPI m
+        config_is CONFIG_HID_MULTITOUCH m
+        config_is CONFIG_HID_BPF y
+
+        # Governor/EPP default and the dependencies that must not be lost.
+        config_is CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL y
+        config_is CONFIG_CPU_FREQ_GOV_PERFORMANCE y
+        config_is CONFIG_CMA y
+        config_is CONFIG_KEXEC_FILE y
+        config_is CONFIG_KEXEC_SIG y
+        config_is CONFIG_DEBUG_FS y
+        config_is CONFIG_IOSF_MBI m
+        config_is CONFIG_BLK_DEV_INITRD y
+        config_is CONFIG_JUMP_LABEL y
+        config_is CONFIG_PROC_CHILDREN y
+
+        # Dead code and runtime overhead removed in -09.
+        config_not CONFIG_X86_FRED
+        config_not CONFIG_PERF_EVENTS_AMD_BRS
+        config_not CONFIG_X86_CPA_STATISTICS
+        config_not CONFIG_ACPI_DPTF
+        config_not CONFIG_AMD_HFI
+        config_not CONFIG_CHROME_PLATFORMS
+        config_not CONFIG_MELLANOX_PLATFORM
+        config_not CONFIG_X86_PLATFORM_DRIVERS_DELL
+        config_not CONFIG_X86_PLATFORM_DRIVERS_HP
+        config_not CONFIG_X86_PLATFORM_DRIVERS_UNIWILL
+        config_not CONFIG_GOOGLE_FIRMWARE
+        config_not CONFIG_OVMF_DEBUG_LOG
+        config_not CONFIG_IOMMU_PT_VTDSS
+        config_not CONFIG_PCI_NPEM
+        config_not CONFIG_HOTPLUG_PCI_CPCI
+        config_not CONFIG_HOTPLUG_PCI_SHPC
+        config_not CONFIG_PVPANIC
+        config_not CONFIG_SERIAL_NONSTANDARD
+        config_not CONFIG_NVRAM
+        config_not CONFIG_ANDROID_BINDER_IPC
+        config_not CONFIG_DAX
+        config_not CONFIG_DMADEVICES
+        config_not CONFIG_DW_DMAC_PCI
+        config_not CONFIG_ASYNC_TX_DMA
+        config_not CONFIG_RC_CORE
+        config_not CONFIG_BPF_LIRC_MODE2
+        config_not CONFIG_LIRC
+        config_not CONFIG_MEDIA_CEC_SUPPORT
+        config_not CONFIG_STAGING
+        config_not CONFIG_STAGING_MEDIA
+        config_not CONFIG_AGP
+        config_not CONFIG_DRM_LOAD_EDID_FIRMWARE
+        config_not CONFIG_DRM_DISPLAY_DP_AUX_CEC
+        config_not CONFIG_DRM_DISPLAY_DP_AUX_CHARDEV
+        config_not CONFIG_FB_VESA
+        config_not CONFIG_FRAMEBUFFER_CONSOLE_ROTATION
+        config_not CONFIG_TRACE_GPU_MEM
+        config_not CONFIG_DRM_ACCEL
+        config_not CONFIG_DMABUF_HEAPS_SYSTEM_CC_SHARED
+        config_not CONFIG_INPUT_TABLET
+        config_not CONFIG_INPUT_TOUCHSCREEN
+        config_not CONFIG_USB_HIDDEV
+        config_not CONFIG_BLK_DEV_INTEGRITY
+        config_not CONFIG_BLK_DEV_ZONED
+        config_not CONFIG_BLK_SED_OPAL
+        config_not CONFIG_BLK_INLINE_ENCRYPTION
+        config_not CONFIG_BLK_ERROR_INJECTION
+        config_not CONFIG_PARTITION_ADVANCED
+        config_not CONFIG_FUSION
+        config_not CONFIG_NET_FC
+        config_not CONFIG_NET_TULIP
+        config_not CONFIG_KEXEC_HANDOVER
+        config_not CONFIG_LIVEUPDATE
+        config_not CONFIG_VIRT_CPU_ACCOUNTING_GEN
+        config_not CONFIG_IRQ_TIME_ACCOUNTING
+        config_not CONFIG_BSD_PROCESS_ACCT
+        config_not CONFIG_CHECKPOINT_RESTORE
+        config_not CONFIG_RELAY
+        config_not CONFIG_BOOT_CONFIG
+        config_not CONFIG_LOCK_EVENT_COUNTS
+        config_not CONFIG_BPF_KPROBE_OVERRIDE
+        config_not CONFIG_DEBUG_BUGVERBOSE_DETAILED
+        config_not CONFIG_EARLY_PRINTK_DBGP
+        config_not CONFIG_EARLY_PRINTK_USB_XDBC
+        config_not CONFIG_DEBUG_BOOT_PARAMS
+        config_not CONFIG_FUNCTION_ERROR_INJECTION
+        config_not CONFIG_MEMTEST
+        config_not CONFIG_CPU_FREQ_STAT
+        config_not CONFIG_IDLE_INJECT
+        config_not CONFIG_SOC_TI
+        config_not CONFIG_EXTCON
+        config_not CONFIG_MEMORY
+        config_not CONFIG_PWM
+        config_not CONFIG_RESET_CONTROLLER
+        config_not CONFIG_GENERIC_PHY
+        config_not CONFIG_MUX_CORE
+        config_not CONFIG_INTERCONNECT
+        config_not CONFIG_HTE
+        config_not CONFIG_HWSPINLOCK
+    fi
+
+    if [[ "$KREL" != *-eudaimonia-01* && "$KREL" != *-eudaimonia-03* && "$KREL" != *-eudaimonia-04* && "$KREL" != *-eudaimonia-05* && "$KREL" != *-eudaimonia-06* && "$KREL" != *-eudaimonia-07* && "$KREL" != *-eudaimonia-08* && "$KREL" != *-eudaimonia-09* ]]; then
         note "profile-specific checks skipped for $KREL"
     fi
 fi
@@ -268,7 +370,7 @@ if [[ -d "$MODDIR" ]]; then
         bad "missing $MODDIR/modules.dep"
     fi
 
-    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* ]]; then
+    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* ]]; then
         if grep -qE '(^|/)bridge\.ko$' "$MODDIR/modules.builtin"; then
             pass "bridge is built in"
         else
@@ -286,7 +388,7 @@ fi
 if [[ $SKIP_LEGION -eq 0 ]]; then
     check_module legion-laptop
 fi
-if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* ]]; then
+if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* ]]; then
     check_module snd-hda-codec-alc269
     check_module snd-hda-codec-realtek-lib
 fi

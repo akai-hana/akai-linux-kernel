@@ -15,9 +15,19 @@ warn() { printf 'warning: %s\n' "$*" >&2; }
 # shellcheck disable=SC1090
 . "$CONF"
 
+# An empty DEFAULT_PROFILE means "newest fragment profile". Derive it so a new
+# eudaimonia-* directory becomes the default without editing build.conf.
+if [[ -z "${DEFAULT_PROFILE:-}" && -z "${DEFAULT_CONFIG:-}" ]]; then
+    DEFAULT_PROFILE=$(find "$VDIR/configs" -maxdepth 1 -type d -name 'eudaimonia-*' |
+        sort -V | tail -n1)
+    [[ -n "$DEFAULT_PROFILE" ]] || die "no eudaimonia-* profile under $VDIR/configs"
+    DEFAULT_PROFILE=${DEFAULT_PROFILE#"$REPO/"}
+fi
+
 [[ "$VERSION" == "$KERNEL_VERSION" ]] || warn "directory '$VERSION' != KERNEL_VERSION '$KERNEL_VERSION'"
 
 CONFIG_PATH=""
+FRAGMENTS_DIR=""
 LOCALVERSION=""
 SOURCE_DIR=""
 LEGION_SOURCE=""
@@ -31,6 +41,8 @@ SKIP_LEGION=0
 SKIP_INITRAMFS=0
 SKIP_VERIFY=0
 CLEAN=0
+SET_DEFAULT=0
+ZBM_DATASET=""
 
 usage() {
     cat <<EOF
@@ -39,8 +51,10 @@ usage: $0 [options]
 Build and install Linux $KERNEL_VERSION for the eudaimonia configuration.
 
 options:
-  --config PATH          kernel config to use
-                         default: $DEFAULT_CONFIG
+  --fragments DIR        fragment profile to assemble
+                         default: ${DEFAULT_PROFILE:-<none>}
+  --config PATH          monolithic kernel config to use instead
+                         default: ${DEFAULT_CONFIG:-<none>}
   --localversion SUFFIX  override CONFIG_LOCALVERSION, e.g. -eudaimonia-03
   --source DIR           use an existing (already patched, unless
                          --skip-patches is given) kernel source tree
@@ -55,14 +69,20 @@ options:
   --skip-initramfs       do not run update-initramfs/mkinitcpio
   --skip-verify          do not run the post-install verifier
   --clean                run 'make clean' before building
+  --set-default          after a successful build, set the ZFSBootMenu
+                         default (org.zfsbootmenu:kernel) to the new kernel
+  --zbm-dataset DATASET  ZFS dataset holding the boot environment
+                         (default: auto-detect from /boot)
   -h, --help             show this help
 
-The localversion is derived from the config filename, e.g.
-config-${KERNEL_VERSION}-eudaimonia-03 -> -eudaimonia-03. This overrides a
-stale CONFIG_LOCALVERSION stored inside the config (the historical -02 bug).
+The localversion comes from the fragment profile, or from the config
+filename for --config, e.g. config-${KERNEL_VERSION}-eudaimonia-03 ->
+-eudaimonia-03. This overrides a stale CONFIG_LOCALVERSION stored inside
+the config (the historical -02 bug).
 
-The ZFSBootMenu default is never modified. Test the new kernel explicitly
-and keep the known-good entry as fallback.
+The ZFSBootMenu default is not modified unless --set-default is given. It is
+then updated only after the build, install, and verifier all succeed; the
+previous entry remains available as fallback.
 EOF
 }
 
@@ -75,6 +95,9 @@ while (($#)); do
         --config)
             need_value "$@"; CONFIG_PATH=$2; shift 2 ;;
         --config=*) CONFIG_PATH=${1#*=}; shift ;;
+        --fragments)
+            need_value "$@"; FRAGMENTS_DIR=$2; shift 2 ;;
+        --fragments=*) FRAGMENTS_DIR=${1#*=}; shift ;;
         --localversion)
             need_value "$@"; LOCALVERSION=$2; shift 2 ;;
         --localversion=*) LOCALVERSION=${1#*=}; shift ;;
@@ -100,6 +123,10 @@ while (($#)); do
         --skip-initramfs) SKIP_INITRAMFS=1; shift ;;
         --skip-verify) SKIP_VERIFY=1; shift ;;
         --clean) CLEAN=1; shift ;;
+        --set-default) SET_DEFAULT=1; shift ;;
+        --zbm-dataset)
+            need_value "$@"; ZBM_DATASET=$2; shift 2 ;;
+        --zbm-dataset=*) ZBM_DATASET=${1#*=}; shift ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown option: $1 (try --help)" ;;
     esac
@@ -108,15 +135,36 @@ done
 [[ $EUID -eq 0 ]] || die "run as root: sudo $0 ..."
 [[ "$JOBS" =~ ^[0-9]+$ ]] && [[ "$JOBS" -ge 1 ]] || die "invalid --jobs value: $JOBS"
 
-if [[ -z "$CONFIG_PATH" ]]; then
-    CONFIG_PATH="$REPO/$DEFAULT_CONFIG"
-elif [[ "$CONFIG_PATH" != /* ]]; then
-    CONFIG_PATH="$PWD/$CONFIG_PATH"
+if [[ -z "$CONFIG_PATH" && -z "$FRAGMENTS_DIR" ]]; then
+    if [[ -n "${DEFAULT_PROFILE:-}" ]]; then
+        FRAGMENTS_DIR="$REPO/$DEFAULT_PROFILE"
+    elif [[ -n "${DEFAULT_CONFIG:-}" ]]; then
+        CONFIG_PATH="$REPO/$DEFAULT_CONFIG"
+    else
+        die "no default config or fragment profile"
+    fi
 fi
-CONFIG_DIR=$(cd -- "$(dirname -- "$CONFIG_PATH")" 2>/dev/null && pwd) \
-    || die "config directory not found: $CONFIG_PATH"
-CONFIG_PATH="$CONFIG_DIR/$(basename -- "$CONFIG_PATH")"
-[[ -f "$CONFIG_PATH" ]] || die "config not found: $CONFIG_PATH"
+[[ -z "$CONFIG_PATH" || -z "$FRAGMENTS_DIR" ]] \
+    || die "use either --config or --fragments, not both"
+
+if [[ -n "$FRAGMENTS_DIR" ]]; then
+    [[ "$FRAGMENTS_DIR" = /* ]] || FRAGMENTS_DIR="$PWD/$FRAGMENTS_DIR"
+    FRAGMENTS_DIR=$(cd -- "$FRAGMENTS_DIR" 2>/dev/null && pwd) \
+        || die "fragment profile not found: $FRAGMENTS_DIR"
+    [[ -f "$FRAGMENTS_DIR/profile.conf" ]] \
+        || die "missing $FRAGMENTS_DIR/profile.conf"
+    # shellcheck disable=SC1090
+    . "$FRAGMENTS_DIR/profile.conf"
+    [[ -n "${PROFILE_NAME:-}" ]] || die "$FRAGMENTS_DIR/profile.conf defines no PROFILE_NAME"
+else
+    if [[ "$CONFIG_PATH" != /* ]]; then
+        CONFIG_PATH="$PWD/$CONFIG_PATH"
+    fi
+    CONFIG_DIR=$(cd -- "$(dirname -- "$CONFIG_PATH")" 2>/dev/null && pwd) \
+        || die "config directory not found: $CONFIG_PATH"
+    CONFIG_PATH="$CONFIG_DIR/$(basename -- "$CONFIG_PATH")"
+    [[ -f "$CONFIG_PATH" ]] || die "config not found: $CONFIG_PATH"
+fi
 
 [[ "$KERNEL_PATCH" = /* ]] || KERNEL_PATCH="$REPO/$KERNEL_PATCH"
 [[ "$LEGION_PATCH" = /* ]] || LEGION_PATCH="$REPO/$LEGION_PATCH"
@@ -143,9 +191,38 @@ BUILD_DIR=$(cd -- "$BUILD_DIR" && pwd)
 [[ -n "$SOURCE_DIR" ]] || SOURCE_DIR="$BUILD_DIR/linux-$KERNEL_VERSION"
 
 need_cmd() { command -v "$1" >/dev/null 2>&1 || die "missing required command: $1"; }
-for cmd in make bc bison flex perl cpio zstd openssl rsync git depmod install; do
+for cmd in make bc bison flex perl cpio zstd openssl git depmod install; do
     need_cmd "$cmd"
 done
+
+# The boot environment lives on a ZFS dataset. findmnt reports the dataset
+# name (not a device) for ZFS mounts, e.g. rpool/ROOT/chimera.
+detect_zbm_dataset() {
+    local target src
+    for target in /boot /; do
+        src=$(findmnt -n -o SOURCE --target "$target" 2>/dev/null || true)
+        if [[ -n "$src" ]] && zfs list -H -o name "$src" >/dev/null 2>&1; then
+            printf '%s\n' "$src"
+            return 0
+        fi
+    done
+    return 1
+}
+
+if [[ $SET_DEFAULT -eq 1 ]]; then
+    [[ $SKIP_INSTALL -eq 0 ]] \
+        || die "--set-default cannot be combined with --skip-install"
+    [[ $SKIP_INITRAMFS -eq 0 ]] \
+        || warn "--set-default with --skip-initramfs; the entry needs an existing initramfs"
+    need_cmd zfs
+    if [[ -z "$ZBM_DATASET" ]]; then
+        ZBM_DATASET=$(detect_zbm_dataset) \
+            || die "cannot detect the ZFS boot dataset; pass --zbm-dataset"
+    fi
+    zfs list -H -o name "$ZBM_DATASET" >/dev/null 2>&1 \
+        || die "not a ZFS dataset: $ZBM_DATASET"
+    log "will set the ZFSBootMenu default on $ZBM_DATASET after a successful build"
+fi
 
 SED_TMPDIR=""
 cleanup() {
@@ -229,12 +306,33 @@ if [[ $SKIP_PATCHES -eq 0 ]]; then
     done
 fi
 
-log "using config: $CONFIG_PATH"
-install -m 644 "$CONFIG_PATH" "$SOURCE_DIR/.config"
+if [[ -n "$FRAGMENTS_DIR" ]]; then
+    log "assembling fragment profile: $PROFILE_NAME ($FRAGMENTS_DIR)"
+    "$VDIR/scripts/assemble-config.sh" --profile "$FRAGMENTS_DIR" \
+        --tree "$SOURCE_DIR" --out "$SOURCE_DIR/.config"
+    CONFIG_SOURCE="$SOURCE_DIR/.config"
+else
+    log "using config: $CONFIG_PATH"
+    install -m 644 "$CONFIG_PATH" "$SOURCE_DIR/.config"
+    CONFIG_SOURCE="$CONFIG_PATH"
+fi
 
-stored_lv=$(sed -n 's/^CONFIG_LOCALVERSION="\(.*\)"$/\1/p' "$CONFIG_PATH" | head -n 1)
+stored_lv=$(sed -n 's/^CONFIG_LOCALVERSION="\(.*\)"$/\1/p' "$CONFIG_SOURCE" | head -n 1)
 if [[ -n "$LOCALVERSION" ]]; then
     log "localversion from command line: $LOCALVERSION"
+elif [[ -n "$FRAGMENTS_DIR" ]]; then
+    if [[ -n "${PROFILE_LOCALVERSION:-}" ]]; then
+        LOCALVERSION=$PROFILE_LOCALVERSION
+        if [[ -n "$stored_lv" && "$stored_lv" != "$LOCALVERSION" ]]; then
+            warn "fragments store CONFIG_LOCALVERSION=$stored_lv; overriding with $LOCALVERSION"
+        fi
+        log "localversion from fragment profile: $LOCALVERSION"
+    elif [[ -n "$stored_lv" ]]; then
+        LOCALVERSION=$stored_lv
+        log "localversion from assembled fragments: $LOCALVERSION"
+    else
+        die "cannot determine localversion; pass --localversion"
+    fi
 else
     base=$(basename -- "$CONFIG_PATH")
     prefix="config-${KERNEL_VERSION}-eudaimonia-"
@@ -255,6 +353,9 @@ fi
 
 "$SOURCE_DIR/scripts/config" --file "$SOURCE_DIR/.config" --set-str LOCALVERSION "$LOCALVERSION"
 make -C "$SOURCE_DIR" "${MAKE_ARGS[@]}" olddefconfig
+# olddefconfig only rewrites .config; kernelrelease is a no-sync-config
+# target and would otherwise read the stale include/config/auto.conf.
+make -C "$SOURCE_DIR" "${MAKE_ARGS[@]}" syncconfig
 
 # kernelrelease reuses this cached file when the localversion changes.
 rm -f "$SOURCE_DIR/include/config/kernel.release"
@@ -300,6 +401,18 @@ if [[ ! -e "$MODDIR/build" ]]; then
 fi
 
 if [[ $SKIP_ZFS -eq 0 ]]; then
+    # ckms builds as the unprivileged _ckms user and signs the modules with
+    # this build's key, so it must be able to read the private key. The
+    # kernel generates it as 0600 root:root.
+    SIGNING_KEY="$SOURCE_DIR/certs/signing_key.pem"
+    if [[ -f "$SIGNING_KEY" ]]; then
+        if chgrp _ckms "$SIGNING_KEY" 2>/dev/null; then
+            chmod 640 "$SIGNING_KEY"
+        else
+            chmod 644 "$SIGNING_KEY"
+        fi
+    fi
+
     log "building/installing ZFS and SPL $ZFS_VERSION for $KREL"
     rm -f "$MODDIR"/extra/zfs.ko "$MODDIR"/extra/zfs.ko.* \
           "$MODDIR"/extra/spl.ko "$MODDIR"/extra/spl.ko.* 2>/dev/null || true
@@ -389,10 +502,31 @@ if [[ $SKIP_VERIFY -eq 0 ]]; then
     "$VDIR/scripts/verify.sh" "${VERIFY_ARGS[@]}"
 fi
 
-cat <<EOF
+if [[ $SET_DEFAULT -eq 1 ]]; then
+    ZBM_ENTRY="vmlinuz-$KREL\$"
+    log "setting ZFSBootMenu default on $ZBM_DATASET: $ZBM_ENTRY"
+    zfs set "org.zfsbootmenu:kernel=$ZBM_ENTRY" "$ZBM_DATASET"
+    ZBM_ACTUAL=$(zfs get -H -o value org.zfsbootmenu:kernel "$ZBM_DATASET")
+    [[ "$ZBM_ACTUAL" == "$ZBM_ENTRY" ]] \
+        || die "ZFSBootMenu default did not update: got '$ZBM_ACTUAL', expected '$ZBM_ENTRY'"
+    log "ZFSBootMenu default is now $ZBM_ACTUAL"
+fi
+
+if [[ $SET_DEFAULT -eq 1 ]]; then
+    cat <<EOF
+
+Built and installed: $KREL
+ZFSBootMenu default: $ZBM_ENTRY on $ZBM_DATASET
+
+Reboot to test it. The previous default remains available as fallback. On
+dinit systems use dinitctl, not systemctl.
+EOF
+else
+    cat <<EOF
 
 Built and installed: $KREL
 
 The ZFSBootMenu default was NOT changed. Test this entry explicitly and keep
 the known-good kernel as fallback. On dinit systems use dinitctl, not systemctl.
 EOF
+fi
