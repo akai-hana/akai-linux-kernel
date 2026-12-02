@@ -7,14 +7,21 @@ Toolchain: clang/LLD 22.1.8, `LLVM=1`, `CONFIG_CC_IS_CLANG=y`.
 
 ## Configurations
 
+The highest-numbered `eudaimonia-*` fragment profile under `configs/` is the
+build default, so this README never names it explicitly. The table below is
+newest-first and records build history; run `uname -r` for the running kernel.
+
 | Config | Local version | Size | `=y` / `=m` | Status |
 | --- | --- | --- | --- | --- |
 | `configs/config-7.2.15-eudaimonia-01` | `-eudaimonia-01` | 216,065 B | 2328 / 189 | Known-good fallback; kernel `#8`; rebuilt from the known-good config with `CONFIG_BRIDGE=y` and `CONFIG_BRIDGE_NETFILTER=y` for Docker/netavark. BTF, Bluetooth and HDMI audio enabled. Boot-tested. |
 | `configs/config-7.2.15-eudaimonia-02` | stored `-eudaimonia-01` | 213,069 B | 2261 / 184 | Historical `#4`; booted but X failed because the module tree did not match. Do not build as-is. |
 | `configs/config-7.2.15-eudaimonia-03` | `-eudaimonia-03` | 206,843 B | 2117 / 165 | Historical lean `#7`; panicked with `Attempted to kill init!`. Do not use. |
-| `configs/config-7.2.15-eudaimonia-04` | `-eudaimonia-04` | 212,222 B | 2252 / 170 | Previous default; conservative lean `#9` based on the `-02` config. Bridge enabled; Bluetooth and HDMI audio disabled. Boot-tested fallback. |
-| `configs/config-7.2.15-eudaimonia-05` | `-eudaimonia-05` | 187,572 B | 2038 / 163 | Previous build default; leaner AMD-only profile based on `-04`. Installed and statically verified, not yet boot-tested. Adds the amd-pstate EPP boost patch and the Terminus 16x32 console font. |
-| `configs/config-7.2.15-eudaimonia-06` | `-eudaimonia-06` | 180,462 B | 1887 / 160 | Current build default and ZFSBootMenu default; lean follow-up to `-05`. BBR3 built in and default, `fq` default, TEO idle, exFAT/NLS UTF-8, `BINFMT_MISC=y`, USB serial generic, minimal initramfs. Installed and statically verified (115 checks); not yet boot-tested. |
+| `configs/config-7.2.15-eudaimonia-04` | `-eudaimonia-04` | 212,222 B | 2252 / 170 | Conservative lean `#9` based on the `-02` config. Bridge enabled; Bluetooth and HDMI audio disabled. Boot-tested fallback. |
+| `configs/config-7.2.15-eudaimonia-05` | `-eudaimonia-05` | 187,572 B | 2038 / 163 | Leaner AMD-only profile based on `-04`. Installed and statically verified, not yet boot-tested. Adds the amd-pstate EPP boost patch and the Terminus 16x32 console font. |
+| `configs/config-7.2.15-eudaimonia-06` | `-eudaimonia-06` | 180,462 B | 1887 / 160 | Lean follow-up to `-05`. BBR3 built in and default, `fq` default, TEO idle, exFAT/NLS UTF-8, `BINFMT_MISC=y`, USB serial generic, minimal initramfs. Installed, statically verified (119 checks), and boot-tested. The identical `-07` profile is also boot-tested. |
+| `configs/eudaimonia-07/` | `-eudaimonia-07` | fragments | 1887 / 160 | Modular profile with the same settings as `-06` except the local version. Installed, statically verified (119 checks), and boot-tested. |
+| `configs/eudaimonia-08/` | `-eudaimonia-08` | fragments | 1863 / 161 | `-07` with dead built-in code removed. Installed, statically verified (119 checks), and boot-tested. Its ELAN touchpad is broken because `I2C_DESIGNWARE_PLATFORM` is off. |
+| `configs/eudaimonia-09/` | `-eudaimonia-09` | fragments | 1754 / 162 (resolved) | Successor to the fixed `-08`: restores the I2C DesignWare platform driver for the touchpad and removes another layer of dead code and runtime accounting. Built, installed, statically verified (213 checks), boot-tested, running, and the ZFSBootMenu default. Its `schedutil` default is ineffective with `amd-pstate-epp`; see the profile README. |
 
 ### The `-02` local-version bug
 
@@ -123,11 +130,97 @@ The `-06` ZFSBootMenu command line sets `amd_pstate.epp_boost=1` and
 `cpufreq.energy_performance_preference=balance_performance` while keeping the
 `performance` scaling governor.
 
+### The modular `-07` profile
+
+`-07` splits the `-06` config into savedefconfig fragments under
+`configs/eudaimonia-07/`. The assembled result is identical to `-06` except
+`CONFIG_LOCALVERSION`, which is `-eudaimonia-07`. The profile is split by
+subsystem (`core`, `arch`, `platform`, `storage`, `net`, `gpu`, `sound`,
+`input`, `usb`, `media`, `drivers`, `virt`, `fs`, `security`, `debug`) and each
+setting belongs to exactly one fragment.
+
+The fragments are deltas from the pinned `v7.2.15` Kconfig defaults, not an
+`allnoconfig` composition. That keeps the profile small and makes a byte-exact
+round trip possible. `profile.conf` lists the merge order and local version;
+`assemble-config.sh` rejects duplicate symbols and can check the result against
+`-06`. See `configs/eudaimonia-07/README.md`.
+
+### The trimmed `-08` profile
+
+`-08` is the `-07` profile with dead built-in code removed. It is a deliberate
+behavioural change from `-07`/`-06` and is tuned for throughput, low latency,
+and balanced thermals; it does not add security hardening options.
+
+The removal is based on code that `-07` actually built for hardware this
+laptop does not have:
+
+- `VCAP` (Microchip Sparx5/LAN966x switch TCAM) and `PSE_CONTROLLER` (PoE).
+- `NET_NCSI`, `NCSI_OEM_CMD_GET_MAC`, and `NCSI_OEM_CMD_KEEP_PHY` (server
+  sideband networking).
+- `REMOTEPROC` and `REMOTEPROC_CDEV` (remote processor framework), which also
+  drops `VIRTIO`/`VIRTIO_ANCHOR` because `REMOTEPROC` selected them.
+- `PCIE_DW_DEBUGFS` and `PCIE_DW_PLAT_HOST` (DesignWare PCIe host controller),
+  which also drops `PCIE_DW`, `PCIE_DW_HOST`, `PCIE_DW_PLAT`, `PCI_HOST_COMMON`,
+  and `PCI_ECAM`; x86 does not use `PCI_ECAM`.
+- `PMIC_ADP5520`, `PMIC_DA903X`, `TWL4030_CORE`, and `TWL6040_CORE` (obsolete
+  mobile PMIC/MFD support).
+- `MACINTOSH_DRIVERS` and `MAC_EMUMOUSEBTN` (the `mac_hid` module).
+
+`REGMAP_I2C` and `MFD_CORE` fall back from built-in to their module default
+because the removed built-in drivers no longer select them. USB networking
+remains disabled. Menu-only leftovers (`FUSION`, `NET_FC`, `NET_TULIP`) and
+non-dead memory/debug features (`DAMON`, `KSM`, `PAGE_REPORTING`,
+`MEMORY_FAILURE`) are unchanged. Every fragment line carries a one-line
+reason, and the profile README lists the enabled options that remain
+dead-code candidates. See `configs/eudaimonia-08/README.md`.
+
+### The performance-tuned `-09` profile
+
+`-09` keeps the `-08` fragment layout, restores the touchpad, and makes the
+EPP boot argument effective. `-08` is frozen so it can still be booted as the
+previous reference. The changes are driven by the `-08` audit:
+
+- **Touchpad**: restore `CONFIG_I2C_DESIGNWARE_PLATFORM=y`. `-06` through
+  `-08` disabled it, so the ELAN `ELAN06FA:00` device behind `AMDI0010:00`
+  had no platform driver and `i2c_hid` never bound. `-04`/`-05` had the
+  option.
+- **Governor/EPP**: default to `CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y` and
+  keep `CONFIG_CPU_FREQ_GOV_PERFORMANCE=y` for A/B. Under `amd-pstate-epp`,
+  the `performance` governor forces EPP to `performance` and rejects
+  `balance_performance`, so the old boot arguments were inert. Remove
+  `cpufreq.default_governor=performance` from the ZFSBootMenu command line.
+- **Dead code**: remove Intel platform drivers (ACPI DPTF, AMD HFI, Chrome,
+  Mellanox, Dell/HP/Uniwill, FRED, AMD BRS, CPA statistics), unused firmware
+  and PCI pieces, framework menus (`SOC_TI`, `EXTCON`, `MEMORY`, `PWM`, reset,
+  PHY, mux, interconnect, HTE, hwspinlock, dmaengine), char/misc, the
+  RC/LIRC/CEC driver menus, AGP and legacy DRM options, input
+  touchscreen/tablet, block integrity/zoned/Opal/inline encryption/error
+  injection, advanced partition tables, `FUSION`/`NET_FC`/`NET_TULIP`, and
+  kexec handover/live update.
+- **Runtime overhead**: drop `VIRT_CPU_ACCOUNTING_GEN`,
+  `IRQ_TIME_ACCOUNTING`, BSD process accounting, `CHECKPOINT_RESTORE`,
+  `RELAY`, `BOOT_CONFIG`, `CPU_FREQ_STAT`, `LOCK_EVENT_COUNTS`,
+  `IDLE_INJECT`, and several debug-only options. Keep
+  `TASKSTATS`/`TASK_*_ACCT`, `PSI`, `SCHED_INFO`, `HID_BPF`,
+  `X86_CPU_RESCTRL`, `INTEL_RAPL`, `AMD_PMC`, `IDEAPAD_LAPTOP`, `AMD_WBRF`,
+  and `DRM_AMD_ACP`.
+- **Select dependencies**: the removed `KEXEC_HANDOVER` used to select
+  `CMA`, `KEXEC_FILE`, and `DEBUG_FS`; the removed `BOOT_CONFIG` selected
+  `BLK_DEV_INITRD`; the removed `BLK_ERROR_INJECTION` selected `JUMP_LABEL`;
+  and `CHECKPOINT_RESTORE` selected `PROC_CHILDREN`. `-09` pins all of them so
+  a full `olddefconfig` round trip cannot silently drop CMA, kexec signature
+  verification, debugfs, initramfs support, static-key branches, or the proc
+  children file. `INTEL_RAPL_CORE` forces `IOSF_MBI=m`.
+
+See `configs/eudaimonia-09/README.md` for the full list, the boot command line
+procedure, and the runtime-only tuning (ZFS ARC, ASPM, schedutil rate limits).
+
 ### Docker bridge and audio
 
-`-01`, `-04`, `-05`, and `-06` set `CONFIG_BRIDGE=y`, `CONFIG_BRIDGE_NETFILTER=y`,
-`CONFIG_STP=y`, and `CONFIG_LLC=y`; `CONFIG_VETH=m` remains. This fixes the
-netavark `Not supported (os error 95)` error.
+The maintained profiles set `CONFIG_BRIDGE=y`,
+`CONFIG_BRIDGE_NETFILTER=y`, `CONFIG_STP=y`, and `CONFIG_LLC=y`;
+`CONFIG_VETH=m` remains. This fixes the netavark `Not supported (os error 95)`
+error.
 
 The Realtek ALC257 is handled by `snd-hda-codec-alc269` plus
 `snd-hda-codec-realtek-lib`. There is no module literally named
@@ -147,23 +240,33 @@ From the repository root:
 sudo ./build.sh
 ```
 
-This uses `configs/config-7.2.15-eudaimonia-06` by default. Other examples:
+This assembles the newest `configs/eudaimonia-*` profile by default. Select a
+specific profile or config with `--fragments`/`--config`; other examples:
 
 ```sh
+newest=$(ls -d 7.2.15/configs/eudaimonia-* | sort -V | tail -n1)
+sudo ./build.sh --fragments "$newest"
 sudo ./build.sh --config 7.2.15/configs/config-7.2.15-eudaimonia-01
 sudo ./build.sh --source /usr/src/ltkg-7.2.15/linux-src-git-07 --skip-patches
 sudo ./build.sh --skip-install
 sudo ./build.sh --skip-zfs --skip-legion
+sudo ./build.sh --set-default
 ```
 
-Useful options: `--localversion`, `--build-dir`, `--legion-source`,
-`--compiler`, `--jobs`, `--clean`, `--skip-verify`. Run with `--help`.
+Useful options: `--fragments`, `--localversion`, `--build-dir`,
+`--legion-source`, `--compiler`, `--jobs`, `--clean`, `--skip-verify`,
+`--set-default`, `--zbm-dataset`. Run with `--help`.
+
+`--set-default` updates `org.zfsbootmenu:kernel` on the boot dataset only after
+the build, install, and verifier all succeed. The dataset is detected from
+`/boot` (falling back to `/`) and can be overridden with `--zbm-dataset`. The
+previous default entry is left in place as a fallback.
 
 The script clones the kernel into `.build/linux-7.2.15` unless `--source` is
-given. It applies the combined patch, copies the selected config, sets
-`CONFIG_LOCALVERSION`, runs `olddefconfig`, builds with `LLVM=1`, installs the
-modules and image, builds ZFS/SPL, builds `legion-laptop`, regenerates the
-initramfs, and runs the verifier.
+given. It applies the combined patch, assembles a fragment profile or copies a
+monolithic config, sets `CONFIG_LOCALVERSION`, runs `olddefconfig` and
+`syncconfig`, builds with `LLVM=1`, installs the modules and image, builds ZFS/SPL, builds
+`legion-laptop`, regenerates the initramfs, and runs the verifier.
 
 ### Existing source tree
 
@@ -183,6 +286,12 @@ configuration is stored in `zfs/ckms.ini`; the source must already be available
 as `/var/lib/ckms/zfs/2.4.4/source` (on this machine it points to
 `/usr/src/zfs-2.4.4`). The build script installs `ckms.ini` if it is missing,
 but it cannot supply the OpenZFS source.
+
+`ckms` builds as the unprivileged `_ckms` user. Two host prerequisites follow:
+`/tmp` must be writable by it (normally `1777`), and the per-build
+`certs/signing_key.pem` must be readable. The kernel generates that key as
+`0600 root:root`; the build script changes it to `0640 root:_ckms` (falling back
+to `0644` if the group does not exist) before invoking `ckms`.
 
 `ckms` can report `already installed` even after the module tree was cleaned.
 The script then looks for the signed build output under
@@ -213,7 +322,8 @@ clones the repo by default or accepts `--legion-source`.
 ## Verify
 
 ```sh
-./verify.sh --krel 7.2.15-eudaimonia-06
+./verify.sh --krel "$(uname -r)"
+./verify.sh --krel 7.2.15-<localversion>   # another installed kernel
 ```
 
 It checks the four `/boot` artifacts, the config's local version and key
@@ -221,53 +331,64 @@ options, the module tree and `modules.dep`, ZFS/SPL/legion-laptop vermagic and
 signatures, and the initramfs contents (`zfs.ko`, `spl.ko`,
 `scripts/local-top/zfs`, `conf/conf.d/zfs`, `zfs`, `zpool`, `mount.zfs`).
 
-The `-06` initramfs is 11,999,350 bytes; `vmlinuz` is 11,063,296 bytes.
-The verifier currently reports `115 passed, 0 failed, 0 warnings`.
+The `-06` initramfs is 11,999,350 bytes; `vmlinuz` is 11,063,296 bytes. The
+`-07` initramfs is 12,435,025 bytes; its `vmlinuz` is byte-identical in size
+(11,063,296 bytes) because only the local version differs. The verifier
+reports `119 passed` for both `-06` and `-07`, with no failures.
+
+The `-08` initramfs is 12,435,961 bytes and `vmlinuz` is 10,911,744 bytes
+(smaller than `-07` because the dead built-in code is gone). The verifier also
+reports `119 passed` for `-08`. Each profile's verifier block adds checks for
+that profile's specific changes; the newest one checks the touchpad driver, the
+`schedutil` default, and the pinned select dependencies.
 
 ## Boot testing
 
-The current ZFSBootMenu default is `-06`:
-
-```
-org.zfsbootmenu:kernel = vmlinuz-7.2.15-eudaimonia-06$
-```
-
-`-06` is installed and statically verified but has not been boot-tested.
-Select its entry from ZFSBootMenu. If it panics or X fails, boot the
-boot-tested `-04` fallback or `-05`, then switch the property back:
+Check the running kernel and the configured ZFSBootMenu entry instead of
+assuming a version:
 
 ```sh
-sudo zfs set org.zfsbootmenu:kernel='vmlinuz-7.2.15-eudaimonia-04$' rpool/ROOT/chimera
-sudo zfs set org.zfsbootmenu:kernel='vmlinuz-7.2.15-eudaimonia-05$' rpool/ROOT/chimera
+uname -r
+zfs get -H -o value org.zfsbootmenu:kernel rpool/ROOT/chimera
 ```
 
-Roll back to `-01` from ZFSBootMenu if the kernel panics or X fails:
+A newly built profile is not the default until it has been installed, verified,
+and boot-tested. If it panics or X fails, boot a known-good entry from the
+ZFSBootMenu menu and point the property back to that entry:
 
 ```sh
-sudo zfs set org.zfsbootmenu:kernel='vmlinuz-7.2.15-eudaimonia-01$' rpool/ROOT/chimera
+sudo zfs set org.zfsbootmenu:kernel='vmlinuz-7.2.15-<localversion>$' rpool/ROOT/chimera
 ```
 
 The historical `-03` (`#7`) panicked with `Attempted to kill init!`; the cause
-is unknown. pstore is enabled in `-04`, `-05`, and `-06`, so inspect
-`/sys/fs/pstore` after a failed boot.
+is unknown. `CONFIG_PSTORE` is built into the current profiles, but the EFI
+backend is disabled by default and no RAM/BLK backend is enabled. For crash
+capture, mount it with `mount -t pstore pstore /sys/fs/pstore` and add
+`efi_pstore.pstore_disable=0` to the command line.
 
 Do not copy the machine's ZFS host ID or `root=zfs:...` command line into other
 machines. On dinit systems, use `dinitctl`; `systemctl` is not available.
 
 ## amd-pstate EPP boost
 
-`-05` and `-06` include `patches/0002-amd-pstate-epp-boost.patch`. The feature
-is opt-in and defaults off:
+`-05` and later profiles include `patches/0002-amd-pstate-epp-boost.patch`. The
+feature is opt-in and defaults off:
 
 ```sh
 echo 1 > /sys/module/amd_pstate/parameters/epp_boost
 ```
 
-It only acts in active mode on MSR/CPPC systems. The `-06` ZFSBootMenu command
-line enables it with `amd_pstate.epp_boost=1` and lowers EPP to
-`balance_performance` while keeping the performance governor. `-05` still
-forces EPP `performance`, so the boost has little effect there until EPP is
-lowered or dynamic EPP is enabled.
+It only acts in active mode on MSR/CPPC systems. `-06` through `-08` enable it
+with `amd_pstate.epp_boost=1` and lower EPP to `balance_performance`, but they
+also keep the performance governor. Under `amd-pstate-epp`, that governor
+forces EPP to `performance` and rejects other values, so the EPP argument and
+the boost are inert there.
+
+The newest profile defaults to `schedutil` and keeps `performance` buildable.
+Remove `cpufreq.default_governor=performance` from the ZFSBootMenu command line
+and keep `cpufreq.energy_performance_preference=balance_performance` and
+`amd_pstate.epp_boost=1`; then the EPP setting and the boost take effect.
+`-05` still forces EPP `performance` for the same reason.
 
 ## linux-tkg reference files
 
