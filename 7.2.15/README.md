@@ -8,8 +8,8 @@ Toolchain: clang/LLD 22.1.8, `LLVM=1`, `CONFIG_CC_IS_CLANG=y`.
 ## Configurations
 
 The highest-numbered `eudaimonia-*` fragment profile under `configs/` is the
-build default, so this README never names it explicitly. The table below is
-newest-first and records build history; run `uname -r` for the running kernel.
+build default, so this README never names it explicitly. The table below records
+build history in build order; run `uname -r` for the running kernel.
 
 | Config | Local version | Size | `=y` / `=m` | Status |
 | --- | --- | --- | --- | --- |
@@ -22,6 +22,7 @@ newest-first and records build history; run `uname -r` for the running kernel.
 | `configs/eudaimonia-07/` | `-eudaimonia-07` | fragments | 1887 / 160 | Modular profile with the same settings as `-06` except the local version. Installed, statically verified (119 checks), and boot-tested. |
 | `configs/eudaimonia-08/` | `-eudaimonia-08` | fragments | 1863 / 161 | `-07` with dead built-in code removed. Installed, statically verified (119 checks), and boot-tested. Its ELAN touchpad is broken because `I2C_DESIGNWARE_PLATFORM` is off. |
 | `configs/eudaimonia-09/` | `-eudaimonia-09` | fragments | 1754 / 162 (resolved) | Successor to the fixed `-08`: restores the I2C DesignWare platform driver for the touchpad and removes another layer of dead code and runtime accounting. Built, installed, statically verified (213 checks), boot-tested, running, and the ZFSBootMenu default. Its `schedutil` default is ineffective with `amd-pstate-epp`; see the profile README. |
+| `configs/eudaimonia-10/` | `-eudaimonia-10` | fragments | 1759 / 162 (resolved) | `-09` plus full dynticks and offloaded RCU for the game CPUs: `CONFIG_NO_HZ_FULL=y`, `CONFIG_RCU_NOCB_CPU=y`, `CONFIG_VIRT_CPU_ACCOUNTING_GEN=y`, `CONFIG_CONTEXT_TRACKING_USER=y`. Built, installed, statically verified (217 checks), and set as the ZFSBootMenu default. The live command line adds `nohz_full=8-15` and managed-IRQ isolation; boot test pending. |
 
 ### The `-02` local-version bug
 
