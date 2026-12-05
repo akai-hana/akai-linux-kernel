@@ -52,7 +52,7 @@ The kernel options are inert without the matching boot arguments. The live
 ZFSBootMenu command line adds:
 
 ```
-nohz_full=8-15 rcu_nocbs=8-15 isolcpus=managed_irq,8-15 irqaffinity=0-7 skew_tick=1
+nohz_full=8-15 rcu_nocbs=8-15 isolcpus=managed_irq,8-15 irqaffinity=0-7 skew_tick=1 workqueue.unbound_cpus=0-7
 ```
 
 - `nohz_full=8-15` selects the full-dynticks CPUs. It is the only way to turn
@@ -67,6 +67,11 @@ nohz_full=8-15 rcu_nocbs=8-15 isolcpus=managed_irq,8-15 irqaffinity=0-7 skew_tic
 - `irqaffinity=0-7` makes the housekeeping CPUs the default IRQ destination.
 - `skew_tick=1` staggers the remaining ticks across CPUs so they do not fire
   together.
+- `workqueue.unbound_cpus=0-7` constrains unbound workqueues to the
+  housekeeping CPUs. Without it, their workers may run on `8-15` even though
+  those CPUs are isolated, injecting kernel work into the game set. The
+  trade-off is that unbound workqueues have eight CPUs instead of sixteen, so
+  some asynchronous kernel work has less parallelism.
 
 The split is four physical cores (eight threads) for the game set and four
 physical cores for housekeeping and I/O:
@@ -112,6 +117,9 @@ cat /sys/devices/system/cpu/nohz_full
 
 cat /sys/devices/system/cpu/isolated
 # empty: no boot-time scheduler-domain isolation is configured
+
+cat /sys/devices/virtual/workqueue/cpumask
+# 00ff: unbound workqueues are confined to 0-7
 ```
 
 Housekeeping and IRQ state:
