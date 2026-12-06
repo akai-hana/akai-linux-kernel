@@ -21,6 +21,7 @@ to change when a new profile is added.
 | `eudaimonia-08/` | `-eudaimonia-08` | 1863 / 161 | `-07` with dead built-in code removed. Installed, statically verified (119 checks), and boot-tested. Its ELAN touchpad is broken because `I2C_DESIGNWARE_PLATFORM` is off. |
 | `eudaimonia-09/` | `-eudaimonia-09` | 1754 / 162 (resolved) | Successor to the fixed `-08`: restores the I2C DesignWare platform driver for the touchpad and removes another layer of dead code and runtime accounting. Built, installed, statically verified (213 checks), and boot-tested; previous ZFSBootMenu default. With `amd_pstate=active` its `schedutil` default is unused; see the profile README. |
 | `eudaimonia-10/` | `-eudaimonia-10` | 1759 / 162 (resolved) | `-09` plus full dynticks and offloaded RCU for the game CPUs: `CONFIG_NO_HZ_FULL=y`, `CONFIG_RCU_NOCB_CPU=y`, `CONFIG_VIRT_CPU_ACCOUNTING_GEN=y`, `CONFIG_CONTEXT_TRACKING_USER=y`. Built, installed, statically verified (217 checks), boot-tested, running, and the ZFSBootMenu default. The live command line adds `nohz_full=8-15`, `rcu_nocbs=8-15`, `isolcpus=managed_irq,8-15`, `irqaffinity=0-7`, `skew_tick=1`, and `workqueue.unbound_cpus=0-7`. |
+| `eudaimonia-11/` | `-eudaimonia-11` | 1699 / 160 (resolved) | `-10` plus the audited safe dead-code removals, BTF removal, and device-mapper removal. Drops TPM, DAMON/page reporting, EDAC, PSP, TCP-AO/MD5, SRv6 HMAC, DCB/MPLS/switchdev, MCTP/netkit, VMGENID, the PS/2 mouse stack, non-x86 XZ filters, `dm_mod`, and BTF. Built, installed, and statically verified (251 checks); not yet boot-tested. `vmlinuz` is 8,957,952 B (1.53 MB smaller than `-10`), the module tree is ~14 MiB, and there are no BTF sections. `-10` remains the ZFSBootMenu default and fallback. |
 
 The build script infers the target local version from the filename for
 monolithic configs:
@@ -48,8 +49,9 @@ sudo ./build.sh --config 7.2.15/configs/config-7.2.15-eudaimonia-04
 sudo ./build.sh --config 7.2.15/configs/config-7.2.15-eudaimonia-01
 ```
 
-The current profiles enable `CONFIG_DEBUG_INFO_BTF=y`, so `pahole` must be
-installed. `-04` removes Bluetooth and HDMI audio, and keeps the Realtek ALC257
+`eudaimonia-11` drops BTF, so `pahole` is not needed for it. `-10` and earlier
+enable `CONFIG_DEBUG_INFO_BTF=y` and do need `pahole`. `-04` removes Bluetooth
+and HDMI audio, and keeps the Realtek ALC257
 analog audio path. `-05` additionally removes Intel CPU support, NUMA,
 hibernation, HSA/P2P, ATA/SATA, legacy USB HCI, inactive LSMs, and zswap. `-06`
 makes BBR3 the built-in default and removes another layer of unused
@@ -60,7 +62,8 @@ historical and panics.
 Fragment profiles disable `CONFIG_TCP_CONG_BBR` because the BBR3 patch and the
 original BBR driver both define the `tcp_bbr_check_kfunc_ids` BTF ID set.
 Building both into `vmlinux` makes `resolve_btfids` fail on the duplicate set;
-BBR3 remains the default congestion control.
+BBR3 remains the default congestion control. `-11` keeps the original BBR
+disabled even though it no longer builds BTF.
 
 ## Fragment profile
 

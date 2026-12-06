@@ -23,6 +23,7 @@ build history in build order; run `uname -r` for the running kernel.
 | `configs/eudaimonia-08/` | `-eudaimonia-08` | fragments | 1863 / 161 | `-07` with dead built-in code removed. Installed, statically verified (119 checks), and boot-tested. Its ELAN touchpad is broken because `I2C_DESIGNWARE_PLATFORM` is off. |
 | `configs/eudaimonia-09/` | `-eudaimonia-09` | fragments | 1754 / 162 (resolved) | Successor to the fixed `-08`: restores the I2C DesignWare platform driver for the touchpad and removes another layer of dead code and runtime accounting. Built, installed, statically verified (213 checks), and boot-tested; previous ZFSBootMenu default. With `amd_pstate=active` its `schedutil` default is unused; see the profile README. |
 | `configs/eudaimonia-10/` | `-eudaimonia-10` | fragments | 1759 / 162 (resolved) | `-09` plus full dynticks and offloaded RCU for the game CPUs: `CONFIG_NO_HZ_FULL=y`, `CONFIG_RCU_NOCB_CPU=y`, `CONFIG_VIRT_CPU_ACCOUNTING_GEN=y`, `CONFIG_CONTEXT_TRACKING_USER=y`. Built, installed, statically verified (217 checks), boot-tested, running, and the ZFSBootMenu default. The live command line adds `nohz_full=8-15`, `rcu_nocbs=8-15`, `isolcpus=managed_irq,8-15`, `irqaffinity=0-7`, `skew_tick=1`, and `workqueue.unbound_cpus=0-7`. |
+| `configs/eudaimonia-11/` | `-eudaimonia-11` | fragments | 1699 / 160 (resolved) | `-10` plus the audited safe dead-code removals, BTF removal, and device-mapper removal. Built, installed, and statically verified (251 checks); not yet boot-tested. `vmlinuz` is 8,957,952 B (1.53 MB smaller than `-10`), the module tree is ~14 MiB, and there are no BTF sections. `-10` remains the ZFSBootMenu default and fallback. |
 
 ### The `-02` local-version bug
 
@@ -215,6 +216,39 @@ previous reference. The changes are driven by the `-08` audit:
 
 See `configs/eudaimonia-09/README.md` for the full list, the boot command line
 procedure, and the runtime-only tuning (ZFS ARC, ASPM, schedutil rate limits).
+
+### The lean `-11` profile
+
+`-11` keeps the `-10` fragment layout, boot command line, isolation setup, and
+power policy unchanged. It removes code that the live machine audit showed was
+unused:
+
+- TPM (`TCG_TPM`, TIS, CRB, TPM2_HMAC), because there is no ACPI TPM and no
+  `/dev/tpm*`.
+- DAMON and page reporting.
+- EDAC and its GHES/scrub/repair helpers; `X86_MCE` and `RAS_CEC` stay for
+  machine-check and correctable-error collection.
+- PSP, TCP-AO, TCP-MD5, SRv6 HMAC, DCB, MPLS, switchdev, MCTP, and netkit.
+- VMGENID and the PS/2 mouse stack (`psmouse` was loaded with zero users; the
+  ELAN touchpad is I2C-HID and the i8042 keyboard stays built in).
+- The non-x86 XZ BCJ filters and MicroLZMA.
+- BTF and module BTF.
+- Device mapper (`BLK_DEV_DM`, `dm_mod`); the `CONFIG_MD` menu stays but no MD
+  RAID or DM code is built.
+
+Removing BTF necessarily also drops the features whose Kconfig depends on it:
+`sched_ext` (`SCHED_CLASS_EXT` and its helpers), `IO_URING_BPF_OPS`,
+`NET_SCH_BPF`, `FUNCTION_TRACE_ARGS`, and `PROBE_EVENTS_BTF_ARGS`. Raw eBPF,
+kprobes, uprobes, tracepoints, and `HID_BPF` remain. `pahole` is not needed to
+build `-11`. Removing EDAC also removes the built-in `EDAC_DECODE_MCE` decoder;
+raw MCEs are still logged by `X86_MCE`, just not decoded by EDAC.
+
+The resolved config is 1699 `=y` / 160 `=m`; the module tree is about 14 MiB.
+`vmlinuz` shrank from 10,489,856 B to 8,957,952 B (1.53 MB, about 14.6%), and
+the kernel has no `.BTF` section. The profile is built, installed, and
+statically verified (251 checks); it is not yet boot-tested, so `-10` remains
+the ZFSBootMenu default and fallback. See `configs/eudaimonia-11/README.md` for
+the full delta and the BTF/device-mapper tradeoffs.
 
 ### Docker bridge and audio
 
