@@ -2,7 +2,7 @@
 
 `eudaimonia-09` is the performance- and thermal-focused successor to the
 fixed `-08` profile. It keeps the `-08` fragment layout, restores the ELAN
-touchpad, makes the EPP boot setting effective, and removes another layer of
+touchpad, changes the cpufreq governor defaults, and removes another layer of
 dead built-in code and runtime accounting. `-08` is frozen; all behavioural
 changes live here.
 
@@ -32,15 +32,13 @@ CONFIG_I2C_DESIGNWARE_PLATFORM=y
 The I2C-HID stack and HID multitouch support stay enabled. `-04` and `-05`
 had this option, which confirms it was a regression introduced in `-06`.
 
-### 2. `schedutil` by default, with `performance` still buildable
+### 2. `schedutil` default and the missing governor override
 
-`-08` defaulted to the `performance` governor. Under `amd-pstate-epp` that
-forces EPP to `performance`; `amd-pstate.c` returns `-EBUSY` for any other EPP
-while the policy governor is `performance`. As a result, the boot arguments
-`cpufreq.energy_performance_preference=balance_performance` and
-`amd_pstate.epp_boost=1` were inert.
-
-`-09` changes the default to:
+`-08` defaulted to the `performance` governor. Under `amd_pstate=active`
+(the `amd-pstate-epp` setpolicy driver), `performance` forces EPP to
+`performance`; `amd-pstate.c` returns `-EBUSY` for any other EPP while the
+policy is `performance`. `epp_boost` is then redundant. `-09` changes the
+Kconfig default to:
 
 ```
 CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
@@ -48,10 +46,16 @@ CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y
 CONFIG_CPU_FREQ_GOV_PERFORMANCE=y
 ```
 
-`schedutil` is the default, and `performance` remains built so it can be
-selected at runtime for A/B measurements. The kernel command line must also
-stop forcing the performance governor; see [Boot command
-line](#boot-command-line).
+`schedutil` is the default for `has_target` drivers (passive mode), and
+`performance` remains built so it can be selected at runtime for A/B
+measurements. With `amd_pstate=active` the driver does not use `schedutil`:
+the setpolicy interface exposes only `performance` and `powersave`, and
+`powersave` is the autonomous EPP policy. The effective fix is therefore to
+stop forcing `performance` at runtime; see [Boot command
+line](#boot-command-line). The
+`cpufreq.energy_performance_preference=balance_performance` argument used
+earlier was not a real kernel parameter; the driver's default EPP on this
+laptop is already `balance_performance`.
 
 `CONFIG_CPU_FREQ_STAT` is disabled: per-policy transition statistics are only
 read by `cpufreq-info`-style tools, and the governor itself does not need them.
@@ -140,10 +144,10 @@ the code back.
 
 ## Boot command line
 
-The live ZFSBootMenu command line still contains
-`cpufreq.default_governor=performance`. That argument overrides the new
-`schedutil` default and makes EPP inert again. Remove it, keep the EPP and
-boost arguments:
+The live ZFSBootMenu command line once contained
+`cpufreq.default_governor=performance`. With `amd_pstate=active` that pins
+the policy to `performance`, which forces EPP to `performance` as well.
+Remove it:
 
 ```sh
 current=$(zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT/chimera)
@@ -151,17 +155,25 @@ new=${current//cpufreq.default_governor=performance/}
 sudo zfs set org.zfsbootmenu:commandline="$new" rpool/ROOT/chimera
 ```
 
-Keep `cpufreq.energy_performance_preference=balance_performance` and
-`amd_pstate.epp_boost=1` in the remaining string. After rebooting `-09`,
-confirm:
+`cpufreq.energy_performance_preference` is not a kernel parameter and can be
+dropped as well. The driver already defaults to `balance_performance` EPP on
+this laptop. Keep the real `amd_pstate.epp_boost=1` parameter. Also make sure
+no init script forces the governor: the tracked `rc.local` used to write
+`performance` to every policy, which forced EPP to `performance` again. That
+override has been removed.
+
+After rebooting `-09`, confirm:
 
 ```sh
 cat /sys/devices/system/cpu/cpufreq/policy0/scaling_governor
 cat /sys/devices/system/cpu/cpufreq/policy0/energy_performance_preference
 ```
 
-Expected: `schedutil` and `balance_performance`. For an A/B run, switch all
-policies to the performance governor and back:
+Expected: `powersave` and `balance_performance`. Under `amd_pstate=active`
+the `amd-pstate-epp` driver is a setpolicy driver, so `powersave` is the
+autonomous EPP policy, not a low-performance mode; `schedutil` is only used
+when booting with `amd_pstate=passive` (where EPP is not exposed). For an A/B
+run, switch all policies to `performance` and back:
 
 ```sh
 for p in /sys/devices/system/cpu/cpufreq/policy*; do
@@ -169,12 +181,12 @@ for p in /sys/devices/system/cpu/cpufreq/policy*; do
 done
 # ... measure ...
 for p in /sys/devices/system/cpu/cpufreq/policy*; do
-    echo schedutil | sudo tee "$p/scaling_governor"
+    echo powersave | sudo tee "$p/scaling_governor"
 done
 ```
 
-Under the `performance` governor, `amd-pstate` reports EPP `performance`
-only; that is the point of the A/B, not a bug.
+Under the `performance` policy, `amd-pstate` reports EPP `performance` only;
+that is the point of the A/B, not a bug.
 
 ## Runtime tuning that is not in the profile
 
@@ -188,8 +200,10 @@ the fragments:
 - **`schedutil` rate limits**: tune `rate_limit_us` and
   `energy_performance_preference` per policy at runtime; they are policy
   attributes, not Kconfig symbols.
-- **Platform profile**: `platform_profile` is already `performance`. Use
-  `power-profiles-daemon` or the sysfs file for quieter runs.
+- **Platform profile**: keep `power-profiles-daemon` on `balanced`. Its
+  `performance` profile forces the `performance` policy and EPP, which defeats
+  the EPP setup above. Use GameMode for the gaming case, or switch the profile
+  deliberately for a benchmark.
 
 Measure with `turbostat`, `sensors`, `btop`, and `iotop` rather than guessing.
 The profile keeps the accounting and pressure interfaces those tools need.

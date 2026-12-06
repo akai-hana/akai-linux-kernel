@@ -21,8 +21,8 @@ build history in build order; run `uname -r` for the running kernel.
 | `configs/config-7.2.15-eudaimonia-06` | `-eudaimonia-06` | 180,462 B | 1887 / 160 | Lean follow-up to `-05`. BBR3 built in and default, `fq` default, TEO idle, exFAT/NLS UTF-8, `BINFMT_MISC=y`, USB serial generic, minimal initramfs. Installed, statically verified (119 checks), and boot-tested. The identical `-07` profile is also boot-tested. |
 | `configs/eudaimonia-07/` | `-eudaimonia-07` | fragments | 1887 / 160 | Modular profile with the same settings as `-06` except the local version. Installed, statically verified (119 checks), and boot-tested. |
 | `configs/eudaimonia-08/` | `-eudaimonia-08` | fragments | 1863 / 161 | `-07` with dead built-in code removed. Installed, statically verified (119 checks), and boot-tested. Its ELAN touchpad is broken because `I2C_DESIGNWARE_PLATFORM` is off. |
-| `configs/eudaimonia-09/` | `-eudaimonia-09` | fragments | 1754 / 162 (resolved) | Successor to the fixed `-08`: restores the I2C DesignWare platform driver for the touchpad and removes another layer of dead code and runtime accounting. Built, installed, statically verified (213 checks), boot-tested, running, and the ZFSBootMenu default. Its `schedutil` default is ineffective with `amd-pstate-epp`; see the profile README. |
-| `configs/eudaimonia-10/` | `-eudaimonia-10` | fragments | 1759 / 162 (resolved) | `-09` plus full dynticks and offloaded RCU for the game CPUs: `CONFIG_NO_HZ_FULL=y`, `CONFIG_RCU_NOCB_CPU=y`, `CONFIG_VIRT_CPU_ACCOUNTING_GEN=y`, `CONFIG_CONTEXT_TRACKING_USER=y`. Built, installed, statically verified (217 checks), and set as the ZFSBootMenu default. The live command line adds `nohz_full=8-15` and managed-IRQ isolation; boot test pending. |
+| `configs/eudaimonia-09/` | `-eudaimonia-09` | fragments | 1754 / 162 (resolved) | Successor to the fixed `-08`: restores the I2C DesignWare platform driver for the touchpad and removes another layer of dead code and runtime accounting. Built, installed, statically verified (213 checks), and boot-tested; previous ZFSBootMenu default. With `amd_pstate=active` its `schedutil` default is unused; see the profile README. |
+| `configs/eudaimonia-10/` | `-eudaimonia-10` | fragments | 1759 / 162 (resolved) | `-09` plus full dynticks and offloaded RCU for the game CPUs: `CONFIG_NO_HZ_FULL=y`, `CONFIG_RCU_NOCB_CPU=y`, `CONFIG_VIRT_CPU_ACCOUNTING_GEN=y`, `CONFIG_CONTEXT_TRACKING_USER=y`. Built, installed, statically verified (217 checks), boot-tested, running, and the ZFSBootMenu default. The live command line adds `nohz_full=8-15`, `rcu_nocbs=8-15`, `isolcpus=managed_irq,8-15`, `irqaffinity=0-7`, `skew_tick=1`, and `workqueue.unbound_cpus=0-7`. |
 
 ### The `-02` local-version bug
 
@@ -353,8 +353,9 @@ uname -r
 zfs get -H -o value org.zfsbootmenu:kernel rpool/ROOT/chimera
 ```
 
-A newly built profile is not the default until it has been installed, verified,
-and boot-tested. If it panics or X fails, boot a known-good entry from the
+`--set-default` updates the ZFSBootMenu entry only after the build, install,
+and verifier succeed, so treat a newly built profile as provisional until it
+has been boot-tested. If it panics or X fails, boot a known-good entry from the
 ZFSBootMenu menu and point the property back to that entry:
 
 ```sh

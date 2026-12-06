@@ -84,9 +84,10 @@ Other versions and configs are selected with `--version`, `--fragments`, or
 
 ## Testing and rollback
 
-ZFSBootMenu points at the kernel you last selected. A newly built profile does
-not become the default until it has been verified and boot-tested. Check the
-running and configured versions instead of assuming a number:
+ZFSBootMenu points at the kernel you last selected. `--set-default` updates it
+only after the build, install, and verifier succeed, so treat the new entry as
+provisional until you have boot-tested it. Check the running and configured
+versions instead of assuming a number:
 
 ```sh
 uname -r
