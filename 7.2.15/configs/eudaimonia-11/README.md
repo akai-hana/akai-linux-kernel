@@ -14,8 +14,9 @@ The local version is:
 CONFIG_LOCALVERSION="-eudaimonia-11"
 ```
 
-`-10` remains the ZFSBootMenu default and fallback until `-11` has booted and
-passed the verifier. Nothing in `-10` is edited.
+At the user's request `-11` is now the ZFSBootMenu default. It has not been
+boot-tested yet; `-10` remains available as the fallback, and nothing in `-10`
+is edited.
 
 ## What changed from `-10`
 
@@ -178,10 +179,14 @@ doas 7.2.15/scripts/build.sh \
     --skip-patches
 ```
 
-`--set-default` is deliberately omitted. `-10` stays the ZFSBootMenu default
-until `-11` has booted and passed the checks above. After that, select `-11`
-from the ZFSBootMenu menu (or set `org.zfsbootmenu:kernel` explicitly). Keep
-`-10` as the fallback entry.
+`-11` was set as the ZFSBootMenu default manually, before the boot test:
+
+```sh
+doas zfs set 'org.zfsbootmenu:kernel=vmlinuz-7.2.15-eudaimonia-11$' rpool/ROOT/chimera
+```
+
+`-10` remains available as the fallback entry. If `-11` fails to boot, set the
+property back to `vmlinuz-7.2.15-eudaimonia-10$` from the fallback boot.
 
 ## Layout
 

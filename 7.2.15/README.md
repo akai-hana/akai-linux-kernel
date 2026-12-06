@@ -22,8 +22,8 @@ build history in build order; run `uname -r` for the running kernel.
 | `configs/eudaimonia-07/` | `-eudaimonia-07` | fragments | 1887 / 160 | Modular profile with the same settings as `-06` except the local version. Installed, statically verified (119 checks), and boot-tested. |
 | `configs/eudaimonia-08/` | `-eudaimonia-08` | fragments | 1863 / 161 | `-07` with dead built-in code removed. Installed, statically verified (119 checks), and boot-tested. Its ELAN touchpad is broken because `I2C_DESIGNWARE_PLATFORM` is off. |
 | `configs/eudaimonia-09/` | `-eudaimonia-09` | fragments | 1754 / 162 (resolved) | Successor to the fixed `-08`: restores the I2C DesignWare platform driver for the touchpad and removes another layer of dead code and runtime accounting. Built, installed, statically verified (213 checks), and boot-tested; previous ZFSBootMenu default. With `amd_pstate=active` its `schedutil` default is unused; see the profile README. |
-| `configs/eudaimonia-10/` | `-eudaimonia-10` | fragments | 1759 / 162 (resolved) | `-09` plus full dynticks and offloaded RCU for the game CPUs: `CONFIG_NO_HZ_FULL=y`, `CONFIG_RCU_NOCB_CPU=y`, `CONFIG_VIRT_CPU_ACCOUNTING_GEN=y`, `CONFIG_CONTEXT_TRACKING_USER=y`. Built, installed, statically verified (217 checks), boot-tested, running, and the ZFSBootMenu default. The live command line adds `nohz_full=8-15`, `rcu_nocbs=8-15`, `isolcpus=managed_irq,8-15`, `irqaffinity=0-7`, `skew_tick=1`, and `workqueue.unbound_cpus=0-7`. |
-| `configs/eudaimonia-11/` | `-eudaimonia-11` | fragments | 1699 / 160 (resolved) | `-10` plus the audited safe dead-code removals, BTF removal, and device-mapper removal. Built, installed, and statically verified (251 checks); not yet boot-tested. `vmlinuz` is 8,957,952 B (1.53 MB smaller than `-10`), the module tree is ~14 MiB, and there are no BTF sections. `-10` remains the ZFSBootMenu default and fallback. |
+| `configs/eudaimonia-10/` | `-eudaimonia-10` | fragments | 1759 / 162 (resolved) | `-09` plus full dynticks and offloaded RCU for the game CPUs: `CONFIG_NO_HZ_FULL=y`, `CONFIG_RCU_NOCB_CPU=y`, `CONFIG_VIRT_CPU_ACCOUNTING_GEN=y`, `CONFIG_CONTEXT_TRACKING_USER=y`. Built, installed, statically verified (217 checks), boot-tested, and running; now the fallback behind `-11`. The live command line adds `nohz_full=8-15`, `rcu_nocbs=8-15`, `isolcpus=managed_irq,8-15`, `irqaffinity=0-7`, `skew_tick=1`, and `workqueue.unbound_cpus=0-7`. |
+| `configs/eudaimonia-11/` | `-eudaimonia-11` | fragments | 1699 / 160 (resolved) | `-10` plus the audited safe dead-code removals, BTF removal, and device-mapper removal. Built, installed, and statically verified (251 checks); not yet boot-tested. `vmlinuz` is 8,957,952 B (1.53 MB smaller than `-10`), the module tree is ~14 MiB, and there are no BTF sections. `-11` is now the ZFSBootMenu default; `-10` remains the fallback. |
 
 ### The `-02` local-version bug
 
@@ -246,9 +246,11 @@ raw MCEs are still logged by `X86_MCE`, just not decoded by EDAC.
 The resolved config is 1699 `=y` / 160 `=m`; the module tree is about 14 MiB.
 `vmlinuz` shrank from 10,489,856 B to 8,957,952 B (1.53 MB, about 14.6%), and
 the kernel has no `.BTF` section. The profile is built, installed, and
-statically verified (251 checks); it is not yet boot-tested, so `-10` remains
-the ZFSBootMenu default and fallback. See `configs/eudaimonia-11/README.md` for
-the full delta and the BTF/device-mapper tradeoffs.
+statically verified (251 checks); it is not yet boot-tested. At the user's
+request `-11` is now the ZFSBootMenu default, with `-10` kept as the fallback;
+if the boot test fails, set `org.zfsbootmenu:kernel` back to
+`vmlinuz-7.2.15-eudaimonia-10$`. See `configs/eudaimonia-11/README.md` for the
+full delta and the BTF/device-mapper tradeoffs.
 
 ### Docker bridge and audio
 
