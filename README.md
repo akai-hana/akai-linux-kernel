@@ -45,6 +45,7 @@ only after the build, install, and verifier all succeed.
 .
 ├── build.sh                 top-level dispatcher
 ├── verify.sh                post-install verifier
+├── bench.sh                 measurement-harness dispatcher
 ├── 7.2.15/
 │   ├── build.conf           versions, refs, defaults
 │   ├── configs/
@@ -82,6 +83,27 @@ fragment symbols only.
 Other versions and configs are selected with `--version`, `--fragments`, or
 `--config`. Details live in `7.2.15/README.md` and the newest profile's README.
 
+## Measurement
+
+The newest profile keeps BTF so BORE can be compared with `scx_*` schedulers,
+and `bench.sh` records the evidence around a boot test. It captures the kernel,
+command line, isolation/workqueue masks, governor/EPP state, and tool versions,
+then runs whichever of `rtla osnoise`/`cyclictest`, `schbench`, `fio` on the ZFS
+pool, and MangoHud frame-time analysis are available:
+
+```sh
+sudo ./bench.sh --out ~/bench/eudaimonia-12
+./bench.sh --skip-noise --skip-io --frame-log ~/mangohud/game.csv
+sudo ./bench.sh --duration 120 --zfs-dir /home/akai
+```
+
+Missing tools are skips, not failures. Run the harness once per kernel entry
+and compare the `summary.txt` files. Use the same game, CPU affinity, power
+profile, and ZFS workload for both sides. The fio harness writes one temporary
+file under `--zfs-dir` and removes it on exit. See
+[`docs/benchmarking.md`](docs/benchmarking.md) for the full protocol, including
+the `workqueue.unbound_cpus` A/B and an sched_ext comparison.
+
 ## Testing and rollback
 
 ZFSBootMenu points at the kernel you last selected. `--set-default` updates it
@@ -117,6 +139,10 @@ to the command line. The historical `-03` profile panicked with
 - On this system use `dinitctl`, not `systemctl`.
 - Fragment profiles disable the original BBR driver because it conflicts with
   BBR3 in the BTF ID set. BBR3 remains the default congestion control.
+- The newest profile restores BTF and module BTF, so `sched_ext`, bpftrace,
+  bpftool, and libbpf CO-RE tools work. `pahole` is required to build it. The
+  previous `-11` profile deliberately dropped BTF to save about 4.85 MB; `-12`
+  reverses that trade.
 - The amd-pstate EPP boost is opt-in at runtime:
   `echo 1 > /sys/module/amd_pstate/parameters/epp_boost`. It only works with a
   non-`performance` governor; the newest profile defaults to `schedutil`.
@@ -127,8 +153,9 @@ to the command line. The historical `-03` profile panicked with
   remove it so `amd-pstate-epp` can honour EPP and the boost. See the newest
   profile's README for the runtime commands.
 
-## Personal use
+## License
 
-This is a personal kernel configuration repository; no license is declared.
-Kernel patches and `legion-laptop` keep their upstream licenses and
-authorship, and OpenZFS remains CDDL-licensed.
+The scripts and configuration files written for this repository are released
+under GPL-2.0-only; see [`LICENSE`](LICENSE). Kernel patches and `legion-laptop`
+keep their upstream licenses and authorship (see [`CREDITS.md`](CREDITS.md)),
+and OpenZFS remains CDDL-licensed. OpenZFS source is not included here.
