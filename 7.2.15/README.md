@@ -23,7 +23,8 @@ build history in build order; run `uname -r` for the running kernel.
 | `configs/eudaimonia-08/` | `-eudaimonia-08` | fragments | 1863 / 161 | `-07` with dead built-in code removed. Installed, statically verified (119 checks), and boot-tested. Its ELAN touchpad is broken because `I2C_DESIGNWARE_PLATFORM` is off. |
 | `configs/eudaimonia-09/` | `-eudaimonia-09` | fragments | 1754 / 162 (resolved) | Successor to the fixed `-08`: restores the I2C DesignWare platform driver for the touchpad and removes another layer of dead code and runtime accounting. Built, installed, statically verified (213 checks), and boot-tested; previous ZFSBootMenu default. With `amd_pstate=active` its `schedutil` default is unused; see the profile README. |
 | `configs/eudaimonia-10/` | `-eudaimonia-10` | fragments | 1759 / 162 (resolved) | `-09` plus full dynticks and offloaded RCU for the game CPUs: `CONFIG_NO_HZ_FULL=y`, `CONFIG_RCU_NOCB_CPU=y`, `CONFIG_VIRT_CPU_ACCOUNTING_GEN=y`, `CONFIG_CONTEXT_TRACKING_USER=y`. Built, installed, statically verified (217 checks), boot-tested, and running; now the fallback behind `-11`. The live command line adds `nohz_full=8-15`, `rcu_nocbs=8-15`, `isolcpus=managed_irq,8-15`, `irqaffinity=0-7`, `skew_tick=1`, and `workqueue.unbound_cpus=0-7`. |
-| `configs/eudaimonia-11/` | `-eudaimonia-11` | fragments | 1699 / 160 (resolved) | `-10` plus the audited safe dead-code removals, BTF removal, and device-mapper removal. Built, installed, and statically verified (251 checks); not yet boot-tested. `vmlinuz` is 8,957,952 B (1.53 MB smaller than `-10`), the module tree is ~14 MiB, and there are no BTF sections. `-11` is now the ZFSBootMenu default; `-10` remains the fallback. |
+| `configs/eudaimonia-11/` | `-eudaimonia-11` | fragments | 1699 / 160 (resolved) | `-10` plus the audited safe dead-code removals, BTF removal, and device-mapper removal. Built, installed, statically verified (251 checks), and boot-tested; it is the running kernel and previous ZFSBootMenu default. `vmlinuz` is 8,957,952 B (1.53 MB smaller than `-10`), the module tree is ~14 MiB, and there are no BTF sections. `-10` remains the conservative fallback. |
+| `configs/eudaimonia-12/` | `-eudaimonia-12` | fragments | 1709 / 160 (resolved) | `-11` with BTF and module BTF restored, which brings back `sched_ext`, bpftrace/bpftool, and libbpf CO-RE tooling. Adds the `bench.sh` measurement harness and the repository license; all `-11` dead-code and device-mapper removals stay. ThinLTO was already enabled. Compile-only build succeeded: `vmlinuz` is 10,260,480 B, `vmlinux` has a 4,723,004-byte `.BTF` section, module BTF is generated, and `kernelrelease` is `7.2.15-eudaimonia-12`. Not installed or boot-tested. |
 
 ### The `-02` local-version bug
 
@@ -245,12 +246,46 @@ raw MCEs are still logged by `X86_MCE`, just not decoded by EDAC.
 
 The resolved config is 1699 `=y` / 160 `=m`; the module tree is about 14 MiB.
 `vmlinuz` shrank from 10,489,856 B to 8,957,952 B (1.53 MB, about 14.6%), and
-the kernel has no `.BTF` section. The profile is built, installed, and
-statically verified (251 checks); it is not yet boot-tested. At the user's
-request `-11` is now the ZFSBootMenu default, with `-10` kept as the fallback;
-if the boot test fails, set `org.zfsbootmenu:kernel` back to
-`vmlinuz-7.2.15-eudaimonia-10$`. See `configs/eudaimonia-11/README.md` for the
-full delta and the BTF/device-mapper tradeoffs.
+the kernel has no `.BTF` section. The profile is built, installed, statically
+verified (251 checks), and boot-tested; it was the ZFSBootMenu default and is
+the running kernel at the time of writing, with `-10` kept as the conservative
+fallback. See `configs/eudaimonia-11/README.md` for the full delta and the
+BTF/device-mapper tradeoffs.
+
+### The BTF-restored `-12` profile
+
+`-12` keeps the `-11` fragment layout and every `-11` removal, and reverses only
+the BTF trade. It restores `CONFIG_DEBUG_INFO_BTF=y` and
+`CONFIG_DEBUG_INFO_BTF_MODULES=y`; `sched_ext`
+(`CONFIG_SCHED_CLASS_EXT=y`), its `EXT_GROUP_SCHED` / `EXT_SUB_SCHED` helpers,
+`IO_URING_BPF_OPS`, `NET_SCH_BPF`, and the BTF-aware probe options come back
+with it. `pahole` is required at build time again.
+
+The reason is practical: BTF costs about 4.85 MB resident, while losing it also
+removes the scheduler class that lets this machine A/B BORE against
+`scx_lavd` and other `scx_*` schedulers. It also removes bpftrace, bpftool
+BTF, and libbpf CO-RE support. The original BBR driver remains off because it
+and BBR3 would collide in the `tcp_bbr_check_kfunc_ids` BTF ID set.
+
+The review also suggested ThinLTO. It is already enabled in every fragment
+profile since `-07` (`CONFIG_LTO_CLANG_THIN=y`); only the unused
+`tkg/customization.cfg` reference still says `_lto_mode="no"`. There is no
+`-12` LTO change. The suggested router, Waydroid, passthrough-override, and
+le9uo extras are deliberately omitted because this laptop does not use them;
+see the `-12` profile README.
+
+The new `bench.sh` dispatcher and `7.2.15/scripts/bench.sh` run
+`rtla osnoise`/`cyclictest`, `schbench`, `fio` on the ZFS pool, and MangoHud
+frame-time analysis when the tools are present. They write the kernel, command
+line, isolation masks, governor/EPP state, and results to a timestamped
+directory. Missing tools are skips, not failures. Use the same game, power
+profile, ZFS workload, and CPU affinity when comparing `-10`, `-11`, and `-12`.
+The full protocol, including the `workqueue.unbound_cpus` A/B and sched_ext
+comparison, is in [`../docs/benchmarking.md`](../docs/benchmarking.md).
+
+A 6.18 LTS fallback remains a separate tree, not a `7.2.15` profile. Creating
+and boot-testing it is a larger change than this profile; `-10` is the current
+known-good fallback.
 
 ### Docker bridge and audio
 

@@ -132,7 +132,7 @@ if [[ -f "$CONFIG" ]]; then
     config_is CONFIG_PSTORE y
     config_not CONFIG_MODULE_SIG_FORCE
 
-    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* || "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* ]]; then
+    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* || "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* || "$KREL" == *-eudaimonia-12* ]]; then
         config_is CONFIG_BRIDGE y
         config_is CONFIG_BRIDGE_NETFILTER y
         config_is CONFIG_VETH m
@@ -171,7 +171,7 @@ if [[ -f "$CONFIG" ]]; then
         config_is CONFIG_FONT_TER16x32 y
     fi
 
-    if [[ "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* || "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* ]]; then
+    if [[ "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* || "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* || "$KREL" == *-eudaimonia-12* ]]; then
         config_is CONFIG_TCP_CONG_BBR3 y
         config_not CONFIG_TCP_CONG_BBR
         config_is CONFIG_DEFAULT_BBR3 y
@@ -239,7 +239,7 @@ if [[ -f "$CONFIG" ]]; then
         config_not CONFIG_USB4_CONFIGFS
         config_is CONFIG_BINFMT_MISC y
         config_is CONFIG_MD y
-        if [[ "$KREL" == *-eudaimonia-11* ]]; then
+        if [[ "$KREL" == *-eudaimonia-11* || "$KREL" == *-eudaimonia-12* ]]; then
             config_not CONFIG_BLK_DEV_DM
         else
             config_is CONFIG_BLK_DEV_DM m
@@ -260,7 +260,7 @@ if [[ -f "$CONFIG" ]]; then
         config_is CONFIG_UCSI_ACPI m
     fi
 
-    if [[ "$KREL" == *-eudaimonia-09* || "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* ]]; then
+    if [[ "$KREL" == *-eudaimonia-09* || "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* || "$KREL" == *-eudaimonia-12* ]]; then
         # Touchpad and HID input path.
         config_is CONFIG_I2C_DESIGNWARE_PLATFORM y
         config_is CONFIG_I2C_HID m
@@ -334,7 +334,7 @@ if [[ -f "$CONFIG" ]]; then
         config_not CONFIG_NET_TULIP
         config_not CONFIG_KEXEC_HANDOVER
         config_not CONFIG_LIVEUPDATE
-        if [[ "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* ]]; then
+        if [[ "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* || "$KREL" == *-eudaimonia-12* ]]; then
             config_is CONFIG_VIRT_CPU_ACCOUNTING_GEN y
             config_is CONFIG_NO_HZ_FULL y
             config_not CONFIG_NO_HZ_IDLE
@@ -370,14 +370,12 @@ if [[ -f "$CONFIG" ]]; then
         config_not CONFIG_HWSPINLOCK
     fi
 
-    if [[ "$KREL" == *-eudaimonia-11* ]]; then
-        # Dead code and feature stacks removed in -11.
+    if [[ "$KREL" == *-eudaimonia-11* || "$KREL" == *-eudaimonia-12* ]]; then
+        # Dead code and feature stacks removed in -11 and kept out in -12.
         config_not CONFIG_TCG_TPM
         config_not CONFIG_TCG_TIS
         config_not CONFIG_TCG_CRB
         config_not CONFIG_TCG_TPM2_HMAC
-        config_not CONFIG_DEBUG_INFO_BTF
-        config_not CONFIG_DEBUG_INFO_BTF_MODULES
         config_not CONFIG_BLK_DEV_DM
         config_not CONFIG_DM_UEVENT
         config_not CONFIG_DAMON
@@ -410,7 +408,27 @@ if [[ -f "$CONFIG" ]]; then
         config_is CONFIG_HID_BPF y
     fi
 
-    if [[ "$KREL" != *-eudaimonia-01* && "$KREL" != *-eudaimonia-03* && "$KREL" != *-eudaimonia-04* && "$KREL" != *-eudaimonia-05* && "$KREL" != *-eudaimonia-06* && "$KREL" != *-eudaimonia-07* && "$KREL" != *-eudaimonia-08* && "$KREL" != *-eudaimonia-09* && "$KREL" != *-eudaimonia-10* && "$KREL" != *-eudaimonia-11* ]]; then
+    if [[ "$KREL" == *-eudaimonia-11* ]]; then
+        # -11 deliberately built without BTF.
+        config_not CONFIG_DEBUG_INFO_BTF
+        config_not CONFIG_DEBUG_INFO_BTF_MODULES
+    fi
+
+    if [[ "$KREL" == *-eudaimonia-12* ]]; then
+        # BTF and sched_ext restored in -12.
+        config_is CONFIG_DEBUG_INFO_BTF y
+        config_is CONFIG_DEBUG_INFO_BTF_MODULES y
+        config_is CONFIG_SCHED_CLASS_EXT y
+        config_is CONFIG_EXT_GROUP_SCHED y
+        config_is CONFIG_EXT_SUB_SCHED y
+        config_is CONFIG_IO_URING_BPF_OPS y
+        config_is CONFIG_NET_SCH_BPF y
+        config_is CONFIG_FUNCTION_TRACE_ARGS y
+        config_is CONFIG_PROBE_EVENTS_BTF_ARGS y
+        config_is CONFIG_DEBUG_INFO_DWARF5 y
+    fi
+
+    if [[ "$KREL" != *-eudaimonia-01* && "$KREL" != *-eudaimonia-03* && "$KREL" != *-eudaimonia-04* && "$KREL" != *-eudaimonia-05* && "$KREL" != *-eudaimonia-06* && "$KREL" != *-eudaimonia-07* && "$KREL" != *-eudaimonia-08* && "$KREL" != *-eudaimonia-09* && "$KREL" != *-eudaimonia-10* && "$KREL" != *-eudaimonia-11* && "$KREL" != *-eudaimonia-12* ]]; then
         note "profile-specific checks skipped for $KREL"
     fi
 fi
@@ -426,7 +444,7 @@ if [[ -d "$MODDIR" ]]; then
         bad "missing $MODDIR/modules.dep"
     fi
 
-    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* || "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* ]]; then
+    if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* || "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* || "$KREL" == *-eudaimonia-12* ]]; then
         if grep -qE '(^|/)bridge\.ko$' "$MODDIR/modules.builtin"; then
             pass "bridge is built in"
         else
@@ -444,7 +462,7 @@ fi
 if [[ $SKIP_LEGION -eq 0 ]]; then
     check_module legion-laptop
 fi
-if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* || "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* ]]; then
+if [[ "$KREL" == *-eudaimonia-01* || "$KREL" == *-eudaimonia-04* || "$KREL" == *-eudaimonia-05* || "$KREL" == *-eudaimonia-06* || "$KREL" == *-eudaimonia-07* || "$KREL" == *-eudaimonia-08* || "$KREL" == *-eudaimonia-09* || "$KREL" == *-eudaimonia-10* || "$KREL" == *-eudaimonia-11* || "$KREL" == *-eudaimonia-12* ]]; then
     check_module snd-hda-codec-alc269
     check_module snd-hda-codec-realtek-lib
 fi
