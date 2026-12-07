@@ -1,0 +1,14 @@
+1. Keep BTF so sched_ext works. -11 drops BTF to save about 4.85 MB of RAM, and that takes sched_ext with it. XanMod supports sched_ext, and it lets you A/B BORE against SCX schedulers like scx_lavd, which targets gaming handhelds and laptops. Keeping BTF also keeps bpftrace and CO-RE tools. On a machine with this much RAM, 4.85 MB looks like a poor trade for those features. It would also make the benchmarking in point 2 more useful.
+
+2. Add a measurement harness. The biggest gap versus XanMod isn't a patch, it's evidence. A script that runs rtla osnoise or cyclictest on the isolated cores, schbench, fio on the ZFS pool and a frame-time capture would make the project's claims checkable. It would also show whether the workqueue.unbound_cpus=0-7 throughput cost is real.
+
+3. Keep an LTS fallback. XanMod tracks 7.3.x and 6.18 LTS, while Akai is pinned to 7.2.15 and the profile history includes a panic and a broken touchpad. A second tree on 6.18 LTS, even with a minimal profile, would give a known-good boot target that doesn't depend on a stable-series cadence.
+
+4. Try ThinLTO. The tkg config has _lto_mode="no", while XanMod builds with LLVM ThinLTO. It may give a small gain on top of -O3 and native tuning. The cost is build time and RAM, and ZFS and legion-laptop would need to build with the same clang. Measure first, since I'd expect the gain to be modest.
+
+5. Add conditional extras only if you use them:
+- The PCIe ACS override helps only if IOMMU groups block GPU passthrough. The configs keep KVM and VFIO for that.
+- Binder helps only if you run Waydroid, and upstream's binderfs may already cover it.
+- I'd skip full-cone NAT, FLOWOFFLOAD, Cloudflare's TCP collapse and the Steam Deck drivers. They target routers and other hardware.
+- le9uo protects the page cache, but a ZFS root caches in the ARC instead, so it would help little here.
+- Declare a license. The repo has none, which legally means others can't reuse it. If you'd like people to build on it, a GPL-2.0 or similar declaration, with the patch authorship kept, would fix that.
