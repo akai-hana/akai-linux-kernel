@@ -291,14 +291,18 @@ else
     git clone --depth 1 --branch "$KERNEL_GIT_REF" "$KERNEL_GIT_URL" "$SOURCE_DIR"
 fi
 
-log "source version: $(git -C "$SOURCE_DIR" describe --tags --always 2>/dev/null || echo unknown)"
+# The build runs as root, but the source checkout may belong to the invoking
+# user. Git refuses that mismatch unless the directory is explicitly trusted.
+git_source() { git -c safe.directory="$SOURCE_DIR" -C "$SOURCE_DIR" "$@"; }
+
+log "source version: $(git_source describe --tags --always 2>/dev/null || echo unknown)"
 
 if [[ $SKIP_PATCHES -eq 0 ]]; then
     for patch in "${KERNEL_PATCH_LIST[@]}"; do
-        if git -C "$SOURCE_DIR" apply --check "$patch" 2>/dev/null; then
+        if git_source apply --check "$patch" 2>/dev/null; then
             log "applying $patch"
-            git -C "$SOURCE_DIR" apply "$patch"
-        elif git -C "$SOURCE_DIR" apply --reverse --check "$patch" 2>/dev/null; then
+            git_source apply "$patch"
+        elif git_source apply --reverse --check "$patch" 2>/dev/null; then
             log "kernel patch is already applied: $patch"
         else
             die "kernel patch does not apply: $patch; prepare the tree or use --skip-patches if it is already patched"
@@ -458,13 +462,13 @@ if [[ $SKIP_LEGION -eq 0 ]]; then
             log "cloning $LEGION_GIT_URL"
             git clone "$LEGION_GIT_URL" "$LEGION_SRC"
         fi
-        git -C "$LEGION_SRC" fetch --all --tags
-        git -C "$LEGION_SRC" checkout --detach "$LEGION_GIT_REF"
+        git -c safe.directory="$LEGION_SRC" -C "$LEGION_SRC" fetch --all --tags
+        git -c safe.directory="$LEGION_SRC" -C "$LEGION_SRC" checkout --detach "$LEGION_GIT_REF"
     fi
 
-    if git -C "$LEGION_SRC" apply --check "$LEGION_PATCH" 2>/dev/null; then
-        git -C "$LEGION_SRC" apply "$LEGION_PATCH"
-    elif git -C "$LEGION_SRC" apply --reverse --check "$LEGION_PATCH" 2>/dev/null; then
+    if git -c safe.directory="$LEGION_SRC" -C "$LEGION_SRC" apply --check "$LEGION_PATCH" 2>/dev/null; then
+        git -c safe.directory="$LEGION_SRC" -C "$LEGION_SRC" apply "$LEGION_PATCH"
+    elif git -c safe.directory="$LEGION_SRC" -C "$LEGION_SRC" apply --reverse --check "$LEGION_PATCH" 2>/dev/null; then
         log "legion patch is already applied"
     else
         die "legion patch does not apply to $LEGION_SRC"

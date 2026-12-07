@@ -17,10 +17,10 @@ The local version is:
 CONFIG_LOCALVERSION="-eudaimonia-12"
 ```
 
-`-11` is the current running kernel and the previous ZFSBootMenu default.
-`-10` remains the conservative fallback. `-12` has been compile-only built in
-`.build/linux-7.2.15` but not installed or boot-tested; treat it as provisional
-until it has been booted.
+`-11` is the current running kernel. `-12` has been built, installed, verified,
+and set as the ZFSBootMenu default, but it has not been booted yet; treat it as
+provisional until the first boot test succeeds. `-11` and `-10` remain available
+as fallback entries.
 
 ## What changed from `-11`
 
@@ -58,10 +58,11 @@ grep -E '^(CONFIG_(DEBUG_INFO_BTF|DEBUG_INFO_BTF_MODULES|SCHED_CLASS_EXT|EXT_GRO
 `scx_*` binaries and services are still not installed by this repository. This
 profile makes them possible; it does not enable or configure one.
 
-The compile-only build resolves to 1,709 `=y` / 160 `=m`. `vmlinuz` is
-10,260,480 B (1,302,528 B larger than `-11`), `vmlinux` contains a
-4,723,004-byte `.BTF` section, every module gets its own `.BTF` section, and
-`make kernelrelease` reports `7.2.15-eudaimonia-12`.
+The build resolves to 1,709 `=y` / 160 `=m`. `vmlinuz` is 10,260,480 B
+(1,302,528 B larger than `-11`), `vmlinux` contains a 4,723,004-byte `.BTF`
+section, every module gets its own `.BTF` section, and `make kernelrelease`
+reports `7.2.15-eudaimonia-12`. The post-install verifier reports 259 passed,
+0 failed, 0 warnings.
 
 ## ThinLTO is already on
 
@@ -166,23 +167,26 @@ Then run the tracked helpers:
 
 ## Assembly and boot
 
-Build and install without changing the default:
+`-12` is installed and `rpool/ROOT/chimera` now has:
+
+```
+org.zfsbootmenu:kernel=vmlinuz-7.2.15-eudaimonia-12$
+```
+
+To rebuild without changing the default:
 
 ```sh
 doas 7.2.15/scripts/build.sh \
     --fragments 7.2.15/configs/eudaimonia-12 \
-    --source /home/akai/git/akai-linux-kernel/.build/linux-7.2.15 \
+    --source /home/akai/eudaimonia/akai-linux-kernel/.build/linux-7.2.15 \
     --skip-patches
 ```
 
-After the boot test succeeds, set it as the default:
+The build script now trusts the source checkout for its own Git operations, so
+a root build can use a source tree owned by the invoking user.
 
-```sh
-doas zfs set 'org.zfsbootmenu:kernel=vmlinuz-7.2.15-eudaimonia-12$' rpool/ROOT/chimera
-```
-
-If it fails to boot, use the ZFSBootMenu fallback entry and restore `-10` or
-`-11` with the property shown in the parent README.
+If `-12` fails to boot, select the `-11` or `-10` entry in ZFSBootMenu and
+restore that entry with the property shown in the parent README.
 
 ## Layout
 
